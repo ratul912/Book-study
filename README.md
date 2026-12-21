@@ -66,7 +66,7 @@ If you want to drop in your exact original PNG/JPG file directly in Android Stud
 
 ## Running in Android Studio
 
-1. Open the project root folder in **Android Studio** (Ladybug or newer recommended, JDK 17).
+1. Open the project root folder in **Android Studio** (Ladybug or newer recommended, JDK 21).
 2. Let Gradle sync finish automatically.
 3. Connect an Android 11+ (API 30+) device or emulator.
 4. Press **Run (`Shift+F10`)** on the `app` configuration.
