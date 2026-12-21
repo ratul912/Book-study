@@ -1,0 +1,52 @@
+<resources>
+    <string name="app_name">জয়গুরু বুক সময়</string>
+    <string name="brand_om">ॐ</string>
+    <string name="brand_joyguru">জয়গুরু</string>
+    <string name="brand_book_somoy">বুক সময়</string>
+    <string name="splash_artwork_desc">খোলা বই ও ঘড়ির চিত্র</string>
+    <string name="nav_home">হোম</string>
+    <string name="nav_session">সেশন</string>
+    <string name="nav_history">ইতিহাস</string>
+    <string name="nav_settings">সেটিংস</string>
+
+    <string name="notification_channel_timer_name">চলমান পড়ার টাইমার</string>
+    <string name="notification_channel_timer_desc">সেশন চলাকালীন বাকি সময় ও নিয়ন্ত্রণ দেখায়</string>
+    <string name="notification_channel_alarm_name">টাইমার শেষের অ্যালার্ম</string>
+    <string name="notification_channel_alarm_desc">বইয়ের টাইমার শেষ হলে শব্দ ও নোটিফিকেশন দেয়</string>
+
+    <string name="action_pause">বিরতি</string>
+    <string name="action_resume">চালু করুন</string>
+    <string name="action_stop">বন্ধ করুন</string>
+    <string name="action_stop_alarm">অ্যালার্ম বন্ধ করুন</string>
+    <string name="action_add_timer">টাইমার যোগ করুন</string>
+    <string name="action_start_session">সেশন শুরু করুন</string>
+    <string name="action_open_session">চলমান সেশনে যান</string>
+    <string name="action_save">সংরক্ষণ করুন</string>
+    <string name="action_cancel">বাতিল</string>
+    <string name="action_delete">মুছে ফেলুন</string>
+    <string name="action_edit">সম্পাদনা</string>
+
+    <string name="today_total_label">আজকের মোট পড়ার সময়</string>
+    <string name="current_session_label">বর্তমান সেশন</string>
+    <string name="timers_list_title">বইয়ের টাইমার তালিকা</string>
+    <string name="empty_timers_title">এখনও কোনো টাইমার নেই</string>
+    <string name="empty_timers_subtitle">বইয়ের নাম ও সময় দিয়ে আপনার প্রথম পড়ার টাইমার যোগ করুন।</string>
+    <string name="edit_locked_notice">সেশন চলাকালীন বা বিরতি অবস্থায় টাইমার তালিকা পরিবর্তন করা যাবে না।</string>
+
+    <string name="status_pending">অপেক্ষমাণ</string>
+    <string name="status_active">সক্রিয়</string>
+    <string name="status_paused">বিরতি</string>
+    <string name="status_completed">সম্পন্ন</string>
+    <string name="status_ringing">সময় শেষ</string>
+
+    <string name="error_empty_book_name">অনুগ্রহ করে বইয়ের নাম লিখুন।</string>
+    <string name="error_invalid_duration">অনুগ্রহ করে 1 বা তার বেশি মিনিট দিন।</string>
+    <string name="confirm_stop_title">সেশন বন্ধ করবেন?</string>
+    <string name="confirm_stop_body">আপনার এ পর্যন্ত পড়ার সময় ইতিহাসে সংরক্ষণ করে বর্তমান সেশন বন্ধ করা হবে।</string>
+    <string name="confirm_delete_title">টাইমার মুছে ফেলবেন?</string>
+    <string name="confirm_delete_body">এই বইয়ের টাইমারটি তালিকা থেকে স্থায়ীভাবে মুছে যাবে।</string>
+    <string name="confirm_clear_history_title">সব ইতিহাস মুছে ফেলবেন?</string>
+    <string name="confirm_clear_history_body">সংরক্ষিত সব দিনের পড়ার সময় ও সেশন তালিকা মুছে যাবে।</string>
+    <string name="session_complete_title">সেশন সম্পন্ন হয়েছে</string>
+    <string name="session_complete_subtitle">সবগুলো বইয়ের টাইমার সফলভাবে শেষ হয়েছে।</string>
+</resources>

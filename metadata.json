@@ -1,0 +1,6 @@
+{
+  "name": "জয়গুরু বুক সময়",
+  "description": "ধারাবাহিক বই পড়ার টাইমার, স্টপওয়াচ, অ্যালার্ম ও দৈনিক ইতিহাসসহ শান্ত বাংলা রিডিং অ্যাপ।",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
