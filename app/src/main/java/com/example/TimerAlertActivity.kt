@@ -170,7 +170,7 @@ private fun TimerAlertScreen(
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
-                    text = stringResource(R.string.app_name),
+                    text = stringResource(R.string.app_display_name),
                     fontFamily = BengaliFontFamily,
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),

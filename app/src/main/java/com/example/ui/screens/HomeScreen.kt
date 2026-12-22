@@ -142,7 +142,7 @@ fun HomeScreen(
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.ic_joyguru_brand_1797866179720),
-                    contentDescription = stringResource(R.string.app_name),
+                    contentDescription = stringResource(R.string.app_display_name),
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(44.dp)
@@ -150,7 +150,7 @@ fun HomeScreen(
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.app_name),
+                        text = stringResource(R.string.app_display_name),
                         style = MaterialTheme.typography.headlineSmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground,

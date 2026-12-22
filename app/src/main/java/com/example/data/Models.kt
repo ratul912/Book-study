@@ -1,7 +1,7 @@
 package com.example.data
 
 const val MAX_EXTENSIONS_PER_TIMER = 2
-const val DEFAULT_AUTO_ADVANCE_SECONDS = 10
+const val DEFAULT_AUTO_ADVANCE_SECONDS = 60
 
 enum class TimerItemStatus {
     PENDING,

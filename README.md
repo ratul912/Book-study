@@ -1,9 +1,10 @@
-# জয়গুরু বুক সময় (Joyguru Book Time)
+# Joyguru Book Time (জয়গুরু বুক সময়)
 
 A complete, offline-first Android reading timer and stopwatch application built with **Kotlin**, **Jetpack Compose**, **Material 3** (Dynamic Color on Android 12+ with serene saffron/teal fallback for Android 11), **Room**, **DataStore Preferences**, and a **Foreground Service** for reliable background execution.
 
+- **System / Launcher App Name:** `Joyguru Book Time` (for clean sorting and lookup in Android Settings & Battery Optimization lists)
+- **In-App Interface Language:** Bengali (বাংলা) with English numerals (`0-9`, e.g., `12:30`)
 - **Minimum Android version:** Android 11 (API 30)
-- **App interface language:** Bengali (বাংলা) with English numerals (`0-9`, e.g., `12:30`)
 - **Typography:** Locally bundled `Noto Sans Bengali` and `Noto Sans Devanagari` (ensures crisp Bengali script and the `ॐ` symbol across devices)
 
 ---
@@ -25,14 +26,14 @@ A complete, offline-first Android reading timer and stopwatch application built 
    - Form validation rejects blank book names and zero/invalid durations.
    - List editing is safely locked while a reading session is running, paused, or ringing.
 
-3. **Sequential Session, Stopwatch & 10-Second Lock-Screen Alert**
+3. **Sequential Session, Stopwatch & 60-Second Lock-Screen Alert**
    - Overall session stopwatch starts, pauses, and resumes in sync with the active session.
    - No manual "Skip / পরেরটি" button during an active session — timers run cleanly in sequence.
    - When a timer completes (even if the phone is locked via the power button):
      - Plays a single **short notification tone** (default `TYPE_NOTIFICATION`, auto-capped at ~2.5s) with one brief vibration pulse.
-     - Lights up the screen and displays a dedicated **10-second lock-screen popup** (`TimerAlertActivity` via `USE_FULL_SCREEN_INTENT` + `setShowWhenLocked` + `setTurnScreenOn`).
+     - Lights up the screen and displays a dedicated **60-second lock-screen popup** (`TimerAlertActivity` via `USE_FULL_SCREEN_INTENT` + `setShowWhenLocked` + `setTurnScreenOn`).
      - Shows **+2 মিনিট**, **+5 মিনিট**, and **+10 মিনিট** extension buttons (max **2 extensions per timer per session**, reset to `0` at the start of every new session) plus a tone-stop button when ringing.
-     - **Auto-advance behavior:** If the user does not add time within **10 seconds** (configurable in Settings: `5s`, `10s`, `15s`, `20s`, `30s`, `60s`), a backup `AlarmManager` trigger closes the popup and automatically starts the next timer. After 2 extensions are exhausted, finishing the timer completes it and auto-starts the next timer automatically.
+     - **Auto-advance behavior:** If the user does not add time within **60 seconds** (configurable in Settings: `10s`, `30s`, `60s`, `90s`, `120s`), a backup `AlarmManager` trigger closes the popup and automatically starts the next timer. After 2 extensions are exhausted, finishing the timer completes it and auto-starts the next timer automatically.
    - Stop button displays a confirmation dialog and saves your reading time before closing the session.
    - Completing all timers stops any tone and presents a full session summary.
 
@@ -52,7 +53,7 @@ A complete, offline-first Android reading timer and stopwatch application built 
 - **Background / Screen-off:** Runs via `TimerForegroundService` (`foregroundServiceType="specialUse"`), monotonic `SystemClock.elapsedRealtime()` calculations, and dual `AlarmManager` wakeups (one for timer end, one backup for the 10-second grace window end) using `setExactAndAllowWhileIdle` when permitted.
 - **Lock-Screen Popup (Android 14+):** On Android 14 (API 34) and newer, users may need to enable **Full-screen notifications** (`USE_FULL_SCREEN_INTENT`) for the app in system settings. A live status indicator and direct settings link are included inside **সেটিংস → লক-স্ক্রিন পপআপ অনুমতি**.
 - **Device Reboot / Process Kill:** Active session state is persisted continuously in Room (`active_session_state`). After a reboot, `BootReceiver` (`BOOT_COMPLETED`) restores the saved session state in paused mode and posts a high-priority recovery notification so tapping it resumes cleanly. Due to Android 12+/14+ background foreground-service start restrictions, apps generally cannot launch audio/foreground services automatically from `BOOT_COMPLETED` without user interaction.
-- **Battery Optimization:** Some OEMs (Xiaomi, Oppo, Vivo, Samsung, OnePlus) aggressively restrict background services after pressing the power button. Use the **ব্যাটারি অপ্টিমাইজেশন** shortcut inside **সেটিংস** to set the app to Unrestricted.
+- **Battery Optimization:** Uses `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` to open the direct Allow dialog for **Joyguru Book Time**, plus a direct **অ্যাপ তথ্য** (`ACTION_APPLICATION_DETAILS_SETTINGS`) shortcut inside **সেটিংস** so OEM phones (Xiaomi, Oppo, Vivo, Samsung, OnePlus) can easily set Battery → Unrestricted.
 
 ---
 

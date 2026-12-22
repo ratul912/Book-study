@@ -60,7 +60,7 @@ import com.example.R
 import com.example.data.AppSettings
 import com.example.ui.theme.LocalStatusColors
 
-private val GraceOptionsSeconds = listOf(5, 10, 15, 20, 30, 60)
+private val GraceOptionsSeconds = listOf(10, 30, 60, 90, 120)
 
 @Composable
 fun SettingsScreen(
@@ -68,6 +68,7 @@ fun SettingsScreen(
     notificationPermissionGranted: Boolean,
     exactAlarmAllowed: Boolean,
     fullScreenIntentAllowed: Boolean,
+    batteryOptimizationIgnored: Boolean,
     onAlarmSoundChanged: (Boolean) -> Unit,
     onAlarmToneSelected: (uri: String?, title: String) -> Unit,
     onVibrationChanged: (Boolean) -> Unit,
@@ -237,7 +238,7 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "লক-স্ক্রিন পপআপ ও অপেক্ষার সময় (ডিফল্ট 10 সেকেন্ড)",
+                        text = "লক-স্ক্রিন পপআপ ও অপেক্ষার সময় (ডিফল্ট 60 সেকেন্ড)",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -410,36 +411,70 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Battery optimization guidance + settings shortcut
-                    Row(
+                    // Battery optimization status + direct dialog & App Info shortcut
+                    Column(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.BatteryAlert,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "ব্যাটারি অপ্টিমাইজেশন",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = "পাওয়ার বাটন চাপলে টাইমার যেন বন্ধ না হয় সেজন্য এই অ্যাপে Unrestricted দিন।",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        TextButton(
-                            onClick = {
-                                runCatching {
-                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                                }
-                            },
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            Text("সেটিংস")
+                            Icon(
+                                imageVector = if (batteryOptimizationIgnored) Icons.Outlined.CheckCircle else Icons.Outlined.BatteryAlert,
+                                contentDescription = null,
+                                tint = if (batteryOptimizationIgnored) statusColors.completed else statusColors.paused,
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "ব্যাটারি অপ্টিমাইজেশন (Joyguru Book Time)",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                Text(
+                                    text = if (batteryOptimizationIgnored) {
+                                        "Unrestricted চালু আছে — পাওয়ার বাটন চাপলেও টাইমার চলবে।"
+                                    } else {
+                                        "সীমাবদ্ধ আছে — সরাসরি Allow দিন অথবা অ্যাপ তথ্য পেজ থেকে Battery → Unrestricted করুন।"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        ) {
+                            if (!batteryOptimizationIgnored) {
+                                TextButton(
+                                    onClick = {
+                                        val directIntent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                            data = Uri.parse("package:${context.packageName}")
+                                        }
+                                        val fallbackIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                            data = Uri.parse("package:${context.packageName}")
+                                        }
+                                        runCatching { context.startActivity(directIntent) }
+                                            .onFailure { runCatching { context.startActivity(fallbackIntent) } }
+                                    },
+                                    modifier = Modifier.testTag("settings_battery_allow_button"),
+                                ) {
+                                    Text("চালু করুন")
+                                }
+                            }
+                            TextButton(
+                                onClick = {
+                                    val appInfoIntent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                    runCatching { context.startActivity(appInfoIntent) }
+                                },
+                                modifier = Modifier.testTag("settings_app_info_button"),
+                            ) {
+                                Text("অ্যাপ তথ্য")
+                            }
                         }
                     }
                 }

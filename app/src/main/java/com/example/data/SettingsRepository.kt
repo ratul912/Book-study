@@ -23,7 +23,7 @@ class SettingsRepository(private val context: Context) {
         val ALARM_TONE_TITLE = stringPreferencesKey("alarm_tone_title")
         val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
         val AUTO_ADVANCE_ENABLED = booleanPreferencesKey("auto_advance_enabled")
-        val AUTO_ADVANCE_SECONDS = intPreferencesKey("auto_advance_seconds")
+        val AUTO_ADVANCE_SECONDS = intPreferencesKey("auto_advance_seconds_v2")
     }
 
     val settingsFlow: Flow<AppSettings> = context.joyguruDataStore.data.map { prefs ->
