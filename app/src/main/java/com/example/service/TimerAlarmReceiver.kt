@@ -8,6 +8,14 @@ import com.example.JoyguruApplication
 class TimerAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val app = context.applicationContext as? JoyguruApplication ?: return
-        app.sessionEngine.onAlarmFired()
+        when (intent?.action) {
+            ACTION_GRACE_EXPIRED -> app.sessionEngine.onGraceExpired()
+            else -> app.sessionEngine.onAlarmFired()
+        }
+    }
+
+    companion object {
+        const val ACTION_TIMER_EXPIRED = "com.example.action.TIMER_EXPIRED"
+        const val ACTION_GRACE_EXPIRED = "com.example.action.GRACE_EXPIRED"
     }
 }

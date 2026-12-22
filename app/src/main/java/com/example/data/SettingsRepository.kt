@@ -30,7 +30,7 @@ class SettingsRepository(private val context: Context) {
         AppSettings(
             alarmSoundEnabled = prefs[Keys.ALARM_SOUND_ENABLED] ?: true,
             alarmToneUri = prefs[Keys.ALARM_TONE_URI],
-            alarmToneTitle = prefs[Keys.ALARM_TONE_TITLE] ?: "ডিফল্ট অ্যালার্ম",
+            alarmToneTitle = prefs[Keys.ALARM_TONE_TITLE] ?: "ছোট নোটিফিকেশন টোন",
             vibrationEnabled = prefs[Keys.VIBRATION_ENABLED] ?: true,
             autoAdvanceEnabled = prefs[Keys.AUTO_ADVANCE_ENABLED] ?: true,
             autoAdvanceSeconds = prefs[Keys.AUTO_ADVANCE_SECONDS] ?: DEFAULT_AUTO_ADVANCE_SECONDS,

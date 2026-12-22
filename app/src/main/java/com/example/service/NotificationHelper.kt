@@ -9,6 +9,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.example.MainActivity
 import com.example.R
+import com.example.TimerAlertActivity
 import com.example.data.ActiveSessionSnapshot
 import com.example.data.SessionPhase
 import com.example.util.TimeUtils
@@ -42,10 +43,11 @@ object NotificationHelper {
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = context.getString(R.string.notification_channel_alarm_desc)
-            // Sound is controlled explicitly by AlarmPlayer so it stops immediately on action/advance.
+            // Short notification tone is controlled cleanly by AlarmPlayer so it stops immediately on action/advance.
             setSound(null, null)
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            setBypassDnd(true)
         }
 
         val recoveryChannel = NotificationChannel(
@@ -73,6 +75,24 @@ object NotificationHelper {
         )
     }
 
+    fun buildAlertActivityIntent(context: Context): Intent {
+        return Intent(context, TimerAlertActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                Intent.FLAG_ACTIVITY_NO_USER_ACTION
+        }
+    }
+
+    private fun openAlertPendingIntent(context: Context): PendingIntent {
+        return PendingIntent.getActivity(
+            context,
+            301,
+            buildAlertActivityIntent(context),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+    }
+
     private fun serviceActionIntent(context: Context, action: String, reqCode: Int): PendingIntent {
         val intent = Intent(context, TimerForegroundService::class.java).apply {
             this.action = action
@@ -85,7 +105,8 @@ object NotificationHelper {
         )
     }
 
-    fun buildTimerNotification(
+    /** Silent ongoing foreground service notification (updated periodically without disturbing full-screen alerts). */
+    fun buildOngoingServiceNotification(
         context: Context,
         snapshot: ActiveSessionSnapshot,
         remainingMs: Long,
@@ -97,7 +118,6 @@ object NotificationHelper {
         val isRinging = snapshot.phase == SessionPhase.RINGING
         val isPaused = snapshot.phase == SessionPhase.PAUSED
 
-        val channelId = if (isRinging) CHANNEL_ALARM else CHANNEL_TIMER
         val title = when {
             isRinging -> "সময় শেষ: $bookName"
             isPaused -> "বিরতি: $bookName"
@@ -106,33 +126,27 @@ object NotificationHelper {
 
         val body = when {
             isRinging -> if (graceRemainingSec > 0) {
-                "পরের টাইমার শুরু হতে $graceRemainingSec সেকেন্ড বাকি • এক্সটেনশন ${entry?.extensionsUsed ?: 0}/2"
+                "সময় বাড়াতে $graceRemainingSec সেকেন্ড বাকি • এক্সটেনশন ${entry?.extensionsUsed ?: 0}/2"
             } else {
-                "সময় বাড়ান অথবা পরের টাইমার শুরু করুন"
+                "পরের টাইমার শুরু হচ্ছে..."
             }
             isPaused -> "বাকি ${TimeUtils.formatClock(remainingMs)} • মোট ${TimeUtils.formatStopwatch(stopwatchMs)}"
             else -> "বাকি ${TimeUtils.formatClock(remainingMs)} • মোট ${TimeUtils.formatStopwatch(stopwatchMs)}"
         }
 
-        val builder = NotificationCompat.Builder(context, channelId)
+        val builder = NotificationCompat.Builder(context, CHANNEL_TIMER)
             .setSmallIcon(R.drawable.ic_notification_book)
             .setContentTitle(title)
             .setContentText(body)
             .setOngoing(true)
-            .setOnlyAlertOnce(!isRinging)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setCategory(if (isRinging) NotificationCompat.CATEGORY_ALARM else NotificationCompat.CATEGORY_PROGRESS)
-            .setPriority(if (isRinging) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
-            .setContentIntent(openAppIntent(context, openSessionTab = true))
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setContentIntent(if (isRinging) openAlertPendingIntent(context) else openAppIntent(context, openSessionTab = true))
 
         if (isRinging) {
-            if (snapshot.isAlarmRinging) {
-                builder.addAction(
-                    0,
-                    context.getString(R.string.action_stop_alarm),
-                    serviceActionIntent(context, TimerForegroundService.ACTION_STOP_ALARM, 11),
-                )
-            }
             if (entry?.canExtend == true) {
                 builder.addAction(
                     0,
@@ -144,13 +158,12 @@ object NotificationHelper {
                     "+5 মিনিট",
                     serviceActionIntent(context, TimerForegroundService.ACTION_EXTEND_5, 13),
                 )
-            } else {
-                builder.addAction(
-                    0,
-                    "পরের টাইমার",
-                    serviceActionIntent(context, TimerForegroundService.ACTION_NEXT, 14),
-                )
             }
+            builder.addAction(
+                0,
+                context.getString(R.string.action_stop),
+                serviceActionIntent(context, TimerForegroundService.ACTION_STOP, 14),
+            )
         } else {
             if (isPaused) {
                 builder.addAction(
@@ -182,6 +195,55 @@ object NotificationHelper {
         return builder.build()
     }
 
+    /** Dedicated high-priority full-screen notification posted ONCE when a timer finishes (wakes lock screen!). */
+    fun showFullScreenAlarmNotification(
+        context: Context,
+        bookName: String,
+        extensionsUsed: Int,
+        canExtend: Boolean,
+        graceSeconds: Int,
+    ) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val fullScreenPi = openAlertPendingIntent(context)
+
+        val builder = NotificationCompat.Builder(context, CHANNEL_ALARM)
+            .setSmallIcon(R.drawable.ic_notification_book)
+            .setContentTitle("সময় শেষ: $bookName")
+            .setContentText("আরও সময় যোগ করতে $graceSeconds সেকেন্ড সময় আছে • এক্সটেনশন $extensionsUsed/2")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .setOngoing(true)
+            .setContentIntent(fullScreenPi)
+            .setFullScreenIntent(fullScreenPi, true)
+
+        if (canExtend) {
+            builder.addAction(
+                0,
+                "+2 মিনিট",
+                serviceActionIntent(context, TimerForegroundService.ACTION_EXTEND_2, 31),
+            )
+            builder.addAction(
+                0,
+                "+5 মিনিট",
+                serviceActionIntent(context, TimerForegroundService.ACTION_EXTEND_5, 32),
+            )
+            builder.addAction(
+                0,
+                "+10 মিনিট",
+                serviceActionIntent(context, TimerForegroundService.ACTION_EXTEND_10, 33),
+            )
+        }
+
+        runCatching { nm.notify(NOTIF_ID_ALARM, builder.build()) }
+    }
+
+    fun cancelAlarmNotification(context: Context) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIF_ID_ALARM)
+    }
+
     fun showRecoveryNotification(context: Context, bookName: String, remainingMs: Long) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val notification = NotificationCompat.Builder(context, CHANNEL_RECOVERY)
@@ -202,7 +264,7 @@ object NotificationHelper {
         nm.cancel(NOTIF_ID_RECOVERY)
     }
 
-    fun notifyUpdate(context: Context, notification: Notification) {
+    fun notifyOngoingUpdate(context: Context, notification: Notification) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         runCatching { nm.notify(NOTIF_ID_SERVICE, notification) }
     }

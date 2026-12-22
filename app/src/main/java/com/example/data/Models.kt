@@ -1,7 +1,7 @@
 package com.example.data
 
 const val MAX_EXTENSIONS_PER_TIMER = 2
-const val DEFAULT_AUTO_ADVANCE_SECONDS = 5
+const val DEFAULT_AUTO_ADVANCE_SECONDS = 10
 
 enum class TimerItemStatus {
     PENDING,
@@ -102,7 +102,7 @@ data class DailyHistoryGroup(
 data class AppSettings(
     val alarmSoundEnabled: Boolean = true,
     val alarmToneUri: String? = null,
-    val alarmToneTitle: String = "ডিফল্ট অ্যালার্ম",
+    val alarmToneTitle: String = "ছোট নোটিফিকেশন টোন",
     val vibrationEnabled: Boolean = true,
     val autoAdvanceEnabled: Boolean = true,
     val autoAdvanceSeconds: Int = DEFAULT_AUTO_ADVANCE_SECONDS,

@@ -54,7 +54,8 @@ class SessionEngine(
         scope.launch {
             mutex.withLock {
                 alarmPlayer.stop()
-                cancelScheduledAlarm()
+                cancelAllAlarms()
+                NotificationHelper.cancelAlarmNotification(context)
                 val nowElapsed = SystemClock.elapsedRealtime()
                 val nowWall = System.currentTimeMillis()
                 val firstDurationMs = timers.first().durationMinutes * 60_000L
@@ -86,7 +87,11 @@ class SessionEngine(
                 _snapshot.value = state
                 updateLiveClocksLocked(nowElapsed)
                 persistStateLocked(state)
-                scheduleExactOrFallbackAlarm(state.activeTimerEndWallMs)
+                scheduleExactOrFallbackAlarm(
+                    triggerAtWallMs = state.activeTimerEndWallMs,
+                    action = TimerAlarmReceiver.ACTION_TIMER_EXPIRED,
+                    reqCode = REQ_CODE_TIMER_ALARM,
+                )
                 TimerForegroundService.startOrUpdate(context)
             }
         }
@@ -101,7 +106,8 @@ class SessionEngine(
                 val nowWall = System.currentTimeMillis()
 
                 alarmPlayer.stop()
-                cancelScheduledAlarm()
+                cancelAllAlarms()
+                NotificationHelper.cancelAlarmNotification(context)
 
                 val isFromRinging = cur.phase == SessionPhase.RINGING
                 val updatedEntries = cur.entries.toMutableList()
@@ -140,7 +146,7 @@ class SessionEngine(
                 _snapshot.value = next
                 updateLiveClocksLocked(nowElapsed)
                 persistStateLocked(next)
-                updateNotificationLocked(next)
+                updateOngoingNotificationLocked(next)
             }
         }
     }
@@ -155,7 +161,6 @@ class SessionEngine(
                 val entry = cur.currentEntry ?: return@withLock
 
                 if (entry.remainingMs <= 0L) {
-                    // Resumed from a paused finished timer -> advance to next or complete
                     advanceToNextOrCompleteLocked(nowElapsed, nowWall, cur.copy(stopwatchRunningSinceElapsedMs = nowElapsed))
                     return@withLock
                 }
@@ -175,7 +180,11 @@ class SessionEngine(
                 _snapshot.value = next
                 updateLiveClocksLocked(nowElapsed)
                 persistStateLocked(next)
-                scheduleExactOrFallbackAlarm(next.activeTimerEndWallMs)
+                scheduleExactOrFallbackAlarm(
+                    triggerAtWallMs = next.activeTimerEndWallMs,
+                    action = TimerAlarmReceiver.ACTION_TIMER_EXPIRED,
+                    reqCode = REQ_CODE_TIMER_ALARM,
+                )
                 TimerForegroundService.startOrUpdate(context)
             }
         }
@@ -195,7 +204,8 @@ class SessionEngine(
                 val extraMs = extraMinutes * 60_000L
 
                 alarmPlayer.stop()
-                cancelScheduledAlarm()
+                cancelAllAlarms()
+                NotificationHelper.cancelAlarmNotification(context)
 
                 val baseRemaining = when (cur.phase) {
                     SessionPhase.RUNNING -> (cur.activeTimerEndElapsedMs - nowElapsed).coerceAtLeast(0L)
@@ -235,7 +245,11 @@ class SessionEngine(
                 _snapshot.value = next
                 updateLiveClocksLocked(nowElapsed)
                 persistStateLocked(next)
-                scheduleExactOrFallbackAlarm(next.activeTimerEndWallMs)
+                scheduleExactOrFallbackAlarm(
+                    triggerAtWallMs = next.activeTimerEndWallMs,
+                    action = TimerAlarmReceiver.ACTION_TIMER_EXPIRED,
+                    reqCode = REQ_CODE_TIMER_ALARM,
+                )
                 TimerForegroundService.startOrUpdate(context)
             }
         }
@@ -249,22 +263,8 @@ class SessionEngine(
                 if (cur.isAlarmRinging) {
                     val next = cur.copy(isAlarmRinging = false)
                     _snapshot.value = next
-                    updateNotificationLocked(next)
+                    updateOngoingNotificationLocked(next)
                 }
-            }
-        }
-    }
-
-    fun advanceNow() {
-        scope.launch {
-            mutex.withLock {
-                val cur = _snapshot.value
-                if (!cur.isSessionActiveOrPaused) return@withLock
-                val nowElapsed = SystemClock.elapsedRealtime()
-                val nowWall = System.currentTimeMillis()
-                alarmPlayer.stop()
-                cancelScheduledAlarm()
-                advanceToNextOrCompleteLocked(nowElapsed, nowWall, cur)
             }
         }
     }
@@ -275,14 +275,16 @@ class SessionEngine(
                 val cur = _snapshot.value
                 if (!cur.isSessionActiveOrPaused) {
                     alarmPlayer.stop()
-                    cancelScheduledAlarm()
+                    cancelAllAlarms()
+                    NotificationHelper.cancelAlarmNotification(context)
                     TimerForegroundService.stop(context)
                     return@withLock
                 }
                 val nowElapsed = SystemClock.elapsedRealtime()
                 val nowWall = System.currentTimeMillis()
                 alarmPlayer.stop()
-                cancelScheduledAlarm()
+                cancelAllAlarms()
+                NotificationHelper.cancelAlarmNotification(context)
                 finishSessionLocked(nowElapsed, nowWall, cur)
             }
         }
@@ -319,6 +321,27 @@ class SessionEngine(
         }
     }
 
+    fun onGraceExpired() {
+        scope.launch {
+            mutex.withLock {
+                val cur = _snapshot.value
+                if (cur.phase != SessionPhase.RINGING) return@withLock
+                val settings = settingsRepository.getSettingsOnce()
+                val nowElapsed = SystemClock.elapsedRealtime()
+                val nowWall = System.currentTimeMillis()
+                alarmPlayer.stop()
+                NotificationHelper.cancelAlarmNotification(context)
+                if (settings.autoAdvanceEnabled) {
+                    advanceToNextOrCompleteLocked(nowElapsed, nowWall, cur)
+                } else {
+                    val next = cur.copy(isAlarmRinging = false)
+                    _snapshot.value = next
+                    updateOngoingNotificationLocked(next)
+                }
+            }
+        }
+    }
+
     /** Called periodically (~500ms) by TimerForegroundService while RUNNING or RINGING. */
     suspend fun tick() {
         mutex.withLock {
@@ -333,29 +356,29 @@ class SessionEngine(
                         handleTimerReachedZeroLocked(nowElapsed, nowWall, cur)
                     } else {
                         updateLiveClocksLocked(nowElapsed)
-                        updateNotificationLocked(cur)
+                        updateOngoingNotificationLocked(cur)
                     }
                 }
                 SessionPhase.RINGING -> {
                     val settings = settingsRepository.getSettingsOnce()
                     val graceRemainingMs = (cur.ringingGraceEndElapsedMs - nowElapsed).coerceAtLeast(0L)
                     _graceRemainingSeconds.value = ((graceRemainingMs + 999L) / 1000L).toInt()
-                    val swMs = cur.stopwatchAccumulatedMs
-                    _liveStopwatchMs.value = swMs
+                    _liveStopwatchMs.value = cur.stopwatchAccumulatedMs
                     _liveRemainingMs.value = 0L
 
                     if (graceRemainingMs <= 0L) {
+                        cancelGraceAlarm()
                         alarmPlayer.stop()
+                        NotificationHelper.cancelAlarmNotification(context)
                         if (settings.autoAdvanceEnabled) {
                             advanceToNextOrCompleteLocked(nowElapsed, nowWall, cur)
                         } else {
-                            // Manual mode: stop tone after configured window, wait for user action
                             val next = cur.copy(isAlarmRinging = false)
                             _snapshot.value = next
-                            updateNotificationLocked(next)
+                            updateOngoingNotificationLocked(next)
                         }
                     } else {
-                        updateNotificationLocked(cur)
+                        updateOngoingNotificationLocked(cur)
                     }
                 }
                 else -> Unit
@@ -370,6 +393,7 @@ class SessionEngine(
     ) {
         val entry = cur.currentEntry ?: return
         val settings = settingsRepository.getSettingsOnce()
+        cancelTimerAlarm()
 
         // Commit elapsed read time and pause stopwatch during completion grace window
         val updatedEntries = cur.entries.toMutableList()
@@ -384,30 +408,27 @@ class SessionEngine(
         val newStopwatch = cur.stopwatchAccumulatedMs +
             (nowElapsed - cur.stopwatchRunningSinceElapsedMs).coerceAtLeast(0L)
 
-        // If extensions are already exhausted (2/2), mark complete and auto-start next immediately
+        // If extensions are already exhausted (2/2), play one short tone & auto-start next immediately
         if (!completedEntry.canExtend) {
+            if (settings.alarmSoundEnabled || settings.vibrationEnabled) {
+                alarmPlayer.playShortTone(
+                    soundEnabled = settings.alarmSoundEnabled,
+                    customToneUri = settings.alarmToneUri,
+                    vibrationEnabled = settings.vibrationEnabled,
+                )
+            }
             val briefDoneSnapshot = cur.copy(
                 stopwatchAccumulatedMs = newStopwatch,
                 stopwatchRunningSinceElapsedMs = 0L,
                 entries = updatedEntries,
             )
-            // Start a brief non-blocking chime only if sound enabled (next timer stops it shortly)
-            if (settings.alarmSoundEnabled || settings.vibrationEnabled) {
-                alarmPlayer.start(settings.alarmSoundEnabled, settings.alarmToneUri, settings.vibrationEnabled)
-            }
-            alarmPlayer.stop()
             advanceToNextOrCompleteLocked(nowElapsed, nowWall, briefDoneSnapshot)
             return
         }
 
-        // Play alarm tone for the configured grace window (default 5 seconds)
+        // Play ONE short notification tone (1-3s, capped at 2.5s) and show 10s lock-screen alert
         val graceSeconds = settings.autoAdvanceSeconds.coerceAtLeast(5)
         val graceMs = graceSeconds * 1000L
-        alarmPlayer.start(
-            soundEnabled = settings.alarmSoundEnabled,
-            customToneUri = settings.alarmToneUri,
-            vibrationEnabled = settings.vibrationEnabled,
-        )
 
         val next = cur.copy(
             phase = SessionPhase.RINGING,
@@ -426,6 +447,48 @@ class SessionEngine(
         _liveStopwatchMs.value = newStopwatch
         _graceRemainingSeconds.value = graceSeconds
         persistStateLocked(next)
+
+        // Post dedicated high-priority full-screen alarm notification ONCE (wakes lock screen)
+        NotificationHelper.showFullScreenAlarmNotification(
+            context = context,
+            bookName = completedEntry.bookName,
+            extensionsUsed = completedEntry.extensionsUsed,
+            canExtend = completedEntry.canExtend,
+            graceSeconds = graceSeconds,
+        )
+
+        // Also attempt direct activity launch safely (helps when screen is already awake or FGS has BAL exemption)
+        runCatching {
+            context.startActivity(NotificationHelper.buildAlertActivityIntent(context))
+        }
+
+        // Schedule backup alarm for exact end of 10-second window (survives screen off / power button!)
+        if (settings.autoAdvanceEnabled) {
+            scheduleExactOrFallbackAlarm(
+                triggerAtWallMs = nowWall + graceMs,
+                action = TimerAlarmReceiver.ACTION_GRACE_EXPIRED,
+                reqCode = REQ_CODE_GRACE_ALARM,
+            )
+        }
+
+        if (settings.alarmSoundEnabled || settings.vibrationEnabled) {
+            alarmPlayer.playShortTone(
+                soundEnabled = settings.alarmSoundEnabled,
+                customToneUri = settings.alarmToneUri,
+                vibrationEnabled = settings.vibrationEnabled,
+                onFinished = {
+                    scope.launch {
+                        mutex.withLock {
+                            val current = _snapshot.value
+                            if (current.phase == SessionPhase.RINGING && current.isAlarmRinging) {
+                                _snapshot.value = current.copy(isAlarmRinging = false)
+                            }
+                        }
+                    }
+                },
+            )
+        }
+
         TimerForegroundService.startOrUpdate(context)
     }
 
@@ -434,8 +497,8 @@ class SessionEngine(
         nowWall: Long,
         cur: ActiveSessionSnapshot,
     ) {
-        alarmPlayer.stop()
-        cancelScheduledAlarm()
+        cancelAllAlarms()
+        NotificationHelper.cancelAlarmNotification(context)
 
         val updatedEntries = cur.entries.toMutableList()
         val finishedEntry = updatedEntries.getOrNull(cur.currentIndex)
@@ -459,6 +522,7 @@ class SessionEngine(
 
         val nextIdx = cur.currentIndex + 1
         if (nextIdx >= updatedEntries.size) {
+            alarmPlayer.stop()
             finishSessionLocked(
                 nowElapsed = nowElapsed,
                 nowWall = nowWall,
@@ -489,7 +553,11 @@ class SessionEngine(
         _snapshot.value = nextSnapshot
         updateLiveClocksLocked(nowElapsed)
         persistStateLocked(nextSnapshot)
-        scheduleExactOrFallbackAlarm(nextSnapshot.activeTimerEndWallMs)
+        scheduleExactOrFallbackAlarm(
+            triggerAtWallMs = nextSnapshot.activeTimerEndWallMs,
+            action = TimerAlarmReceiver.ACTION_TIMER_EXPIRED,
+            reqCode = REQ_CODE_TIMER_ALARM,
+        )
         TimerForegroundService.startOrUpdate(context)
     }
 
@@ -552,7 +620,6 @@ class SessionEngine(
 
     suspend fun restoreFromDatabase(fromBoot: Boolean): ActiveSessionSnapshot? {
         return mutex.withLock {
-            // Skip restore if already active in memory
             if (_snapshot.value.isSessionActiveOrPaused) return@withLock _snapshot.value
             val entity = repository.getActiveSessionState() ?: return@withLock null
             val entries = ActiveSessionCodec.decodeEntries(entity.entriesJson)
@@ -582,7 +649,6 @@ class SessionEngine(
                         status = if (fromBoot) TimerItemStatus.PAUSED else TimerItemStatus.ACTIVE,
                     )
                     if (fromBoot) {
-                        // On Android 12+/14+, pause cleanly on reboot and show high-priority resume notification
                         ActiveSessionSnapshot(
                             phase = SessionPhase.PAUSED,
                             sessionStartedWallMs = entity.sessionStartedWallMs,
@@ -643,7 +709,11 @@ class SessionEngine(
                     NotificationHelper.showRecoveryNotification(context, entry.bookName, entry.remainingMs)
                 }
             } else if (restored.phase == SessionPhase.RUNNING) {
-                scheduleExactOrFallbackAlarm(restored.activeTimerEndWallMs)
+                scheduleExactOrFallbackAlarm(
+                    triggerAtWallMs = restored.activeTimerEndWallMs,
+                    action = TimerAlarmReceiver.ACTION_TIMER_EXPIRED,
+                    reqCode = REQ_CODE_TIMER_ALARM,
+                )
                 runCatching { TimerForegroundService.startOrUpdate(context) }
             }
             restored
@@ -694,22 +764,22 @@ class SessionEngine(
         repository.saveActiveSessionState(entity)
     }
 
-    private fun updateNotificationLocked(state: ActiveSessionSnapshot) {
+    private fun updateOngoingNotificationLocked(state: ActiveSessionSnapshot) {
         if (!state.isSessionActiveOrPaused) return
-        val notif = NotificationHelper.buildTimerNotification(
+        val notif = NotificationHelper.buildOngoingServiceNotification(
             context = context,
             snapshot = state,
             remainingMs = _liveRemainingMs.value,
             stopwatchMs = _liveStopwatchMs.value,
             graceRemainingSec = _graceRemainingSeconds.value,
         )
-        NotificationHelper.notifyUpdate(context, notif)
+        NotificationHelper.notifyOngoingUpdate(context, notif)
     }
 
-    private fun scheduleExactOrFallbackAlarm(triggerAtWallMs: Long) {
+    private fun scheduleExactOrFallbackAlarm(triggerAtWallMs: Long, action: String, reqCode: Int) {
         if (triggerAtWallMs <= 0L) return
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pi = alarmPendingIntent()
+        val pi = alarmPendingIntent(action, reqCode)
         val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             am.canScheduleExactAlarms()
         } else {
@@ -724,18 +794,35 @@ class SessionEngine(
         }
     }
 
-    private fun cancelScheduledAlarm() {
+    private fun cancelTimerAlarm() {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        runCatching { am.cancel(alarmPendingIntent()) }
+        runCatching { am.cancel(alarmPendingIntent(TimerAlarmReceiver.ACTION_TIMER_EXPIRED, REQ_CODE_TIMER_ALARM)) }
     }
 
-    private fun alarmPendingIntent(): PendingIntent {
-        val intent = Intent(context, TimerAlarmReceiver::class.java)
+    private fun cancelGraceAlarm() {
+        val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        runCatching { am.cancel(alarmPendingIntent(TimerAlarmReceiver.ACTION_GRACE_EXPIRED, REQ_CODE_GRACE_ALARM)) }
+    }
+
+    private fun cancelAllAlarms() {
+        cancelTimerAlarm()
+        cancelGraceAlarm()
+    }
+
+    private fun alarmPendingIntent(action: String, reqCode: Int): PendingIntent {
+        val intent = Intent(context, TimerAlarmReceiver::class.java).apply {
+            this.action = action
+        }
         return PendingIntent.getBroadcast(
             context,
-            701,
+            reqCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    companion object {
+        private const val REQ_CODE_TIMER_ALARM = 701
+        private const val REQ_CODE_GRACE_ALARM = 702
     }
 }

@@ -152,7 +152,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun resumeSession() = engine.resumeSession()
     fun extendTimer(minutes: Int) = engine.extendCurrentTimer(minutes)
     fun stopAlarmOnly() = engine.stopAlarmOnly()
-    fun advanceToNext() = engine.advanceNow()
     fun stopSession() = engine.stopSessionAndSave()
     fun dismissCompletedSummary() {
         engine.dismissSummary()

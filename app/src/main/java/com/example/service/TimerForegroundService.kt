@@ -37,7 +37,6 @@ class TimerForegroundService : Service() {
             ACTION_EXTEND_5 -> engine.extendCurrentTimer(5)
             ACTION_EXTEND_10 -> engine.extendCurrentTimer(10)
             ACTION_STOP_ALARM -> engine.stopAlarmOnly()
-            ACTION_NEXT -> engine.advanceNow()
             ACTION_STOP -> {
                 engine.stopSessionAndSave()
                 stopServiceGracefully()
@@ -50,7 +49,7 @@ class TimerForegroundService : Service() {
         }
 
         val snap = engine.snapshot.value
-        val notification = NotificationHelper.buildTimerNotification(
+        val notification = NotificationHelper.buildOngoingServiceNotification(
             context = this,
             snapshot = snap,
             remainingMs = engine.liveRemainingMs.value,
@@ -137,7 +136,6 @@ class TimerForegroundService : Service() {
         const val ACTION_EXTEND_5 = "com.example.action.EXTEND_5"
         const val ACTION_EXTEND_10 = "com.example.action.EXTEND_10"
         const val ACTION_STOP_ALARM = "com.example.action.STOP_ALARM"
-        const val ACTION_NEXT = "com.example.action.NEXT"
         const val ACTION_STOP = "com.example.action.STOP"
         const val ACTION_SHUTDOWN = "com.example.action.SHUTDOWN"
 

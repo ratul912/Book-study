@@ -60,13 +60,14 @@ import com.example.R
 import com.example.data.AppSettings
 import com.example.ui.theme.LocalStatusColors
 
-private val GraceOptionsSeconds = listOf(5, 10, 15, 30, 60)
+private val GraceOptionsSeconds = listOf(5, 10, 15, 20, 30, 60)
 
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     notificationPermissionGranted: Boolean,
     exactAlarmAllowed: Boolean,
+    fullScreenIntentAllowed: Boolean,
     onAlarmSoundChanged: (Boolean) -> Unit,
     onAlarmToneSelected: (uri: String?, title: String) -> Unit,
     onVibrationChanged: (Boolean) -> Unit,
@@ -87,10 +88,10 @@ fun SettingsScreen(
             val pickedUri: Uri? = result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
             if (pickedUri != null) {
                 val ringtone = runCatching { RingtoneManager.getRingtone(context, pickedUri) }.getOrNull()
-                val title = ringtone?.getTitle(context)?.takeIf { it.isNotBlank() } ?: "নির্বাচিত অ্যালার্ম"
+                val title = ringtone?.getTitle(context)?.takeIf { it.isNotBlank() } ?: "নির্বাচিত টোন"
                 onAlarmToneSelected(pickedUri.toString(), title)
             } else {
-                onAlarmToneSelected(null, "ডিফল্ট অ্যালার্ম")
+                onAlarmToneSelected(null, "ছোট নোটিফিকেশন টোন")
             }
         }
     }
@@ -141,10 +142,10 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .clickable(enabled = settings.alarmSoundEnabled) {
                                 val intent = Intent(RingtoneManager.ACTION_RINGTONE_PICKER).apply {
-                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM)
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_NOTIFICATION)
                                     putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true)
                                     putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "অ্যালার্ম টোন নির্বাচন করুন")
+                                    putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE, "নোটিফিকেশন টোন নির্বাচন করুন")
                                     settings.alarmToneUri?.let {
                                         putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Uri.parse(it))
                                     }
@@ -236,7 +237,7 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "অ্যালার্ম বাজার ও অপেক্ষার সময় (ডিফল্ট 5 সেকেন্ড)",
+                        text = "লক-স্ক্রিন পপআপ ও অপেক্ষার সময় (ডিফল্ট 10 সেকেন্ড)",
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -260,7 +261,7 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "একটি টাইমার শেষ হলে ${settings.autoAdvanceSeconds} সেকেন্ড ধরে টোন বাজবে। এই সময়ে +2, +5 বা +10 মিনিট যোগ করা যাবে (সর্বোচ্চ 2 বার)। " +
+                        text = "একটি টাইমার শেষ হলে একবার ছোট নোটিফিকেশন টোন (1-3 সেকেন্ড) বাজবে এবং ফোন লক থাকলেও স্ক্রিন জ্বলে ${settings.autoAdvanceSeconds} সেকেন্ডের সময় বাড়ানোর পপআপ দেখাবে। এই সময়ে +2, +5 বা +10 মিনিট যোগ করা যাবে (সর্বোচ্চ 2 বার)। " +
                             if (settings.autoAdvanceEnabled) {
                                 "সময় না বাড়ালে ${settings.autoAdvanceSeconds} সেকেন্ড পর পরের টাইমার নিজেই শুরু হবে।"
                             } else {
@@ -367,10 +368,52 @@ fun SettingsScreen(
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Battery note
+                    // Full-screen lock-screen popup permission (Android 14+)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Top,
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (fullScreenIntentAllowed) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
+                            contentDescription = null,
+                            tint = if (fullScreenIntentAllowed) statusColors.completed else statusColors.paused,
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "লক-স্ক্রিন পপআপ অনুমতি",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = if (fullScreenIntentAllowed) {
+                                    "চালু আছে — মোবাইল লক থাকলেও টাইমার শেষ হলে লাইট জ্বলে পপআপ দেখাবে।"
+                                } else {
+                                    "বন্ধ থাকলে লক স্ক্রিনে সময় বাড়ানোর ফুল-স্ক্রিন পপআপ নাও আসতে পারে।"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !fullScreenIntentAllowed) {
+                            TextButton(
+                                onClick = {
+                                    val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                        data = Uri.parse("package:${context.packageName}")
+                                    }
+                                    runCatching { context.startActivity(intent) }
+                                },
+                            ) {
+                                Text("চালু করুন")
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // Battery optimization guidance + settings shortcut
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Icon(
@@ -378,11 +421,26 @@ fun SettingsScreen(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Text(
-                            text = "ফোন রিস্টার্ট হলে Android নিরাপত্তা নীতির কারণে চলমান সেশন বিরতিতে রেখে একটি রিজিউম নোটিফিকেশন দেখানো হয়; ট্যাপ করলেই সেশন পুনরায় শুরু হবে।",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "ব্যাটারি অপ্টিমাইজেশন",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                text = "পাওয়ার বাটন চাপলে টাইমার যেন বন্ধ না হয় সেজন্য এই অ্যাপে Unrestricted দিন।",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }
+                            },
+                        ) {
+                            Text("সেটিংস")
+                        }
                     }
                 }
             }

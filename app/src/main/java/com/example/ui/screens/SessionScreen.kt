@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.rounded.Alarm
@@ -93,7 +92,6 @@ fun SessionScreen(
     onResume: () -> Unit,
     onExtend: (Int) -> Unit,
     onStopAlarmOnly: () -> Unit,
-    onAdvanceNext: () -> Unit,
     onStopSession: () -> Unit,
     onDismissSummary: () -> Unit,
     modifier: Modifier = Modifier,
@@ -137,7 +135,6 @@ fun SessionScreen(
                 onResume = onResume,
                 onExtend = onExtend,
                 onStopAlarmOnly = onStopAlarmOnly,
-                onAdvanceNext = onAdvanceNext,
                 onRequestStop = { showStopConfirm = true },
                 modifier = modifier,
             )
@@ -183,7 +180,6 @@ private fun ActiveSessionContent(
     onResume: () -> Unit,
     onExtend: (Int) -> Unit,
     onStopAlarmOnly: () -> Unit,
-    onAdvanceNext: () -> Unit,
     onRequestStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -527,48 +523,31 @@ private fun ActiveSessionContent(
             }
         }
 
-        // Primary Pause/Resume, Next, Stop controls
+        // Primary Pause/Resume control (Next/Skip button intentionally removed)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                if (isPaused) {
-                    Button(
-                        onClick = onResume,
-                        modifier = Modifier
-                            .weight(1.3f)
-                            .height(52.dp)
-                            .testTag("session_resume_button"),
-                    ) {
-                        Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_resume))
-                    }
-                } else {
-                    Button(
-                        onClick = onPause,
-                        modifier = Modifier
-                            .weight(1.3f)
-                            .height(52.dp)
-                            .testTag("session_pause_button"),
-                    ) {
-                        Icon(Icons.Outlined.Pause, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_pause))
-                    }
-                }
-
-                FilledTonalButton(
-                    onClick = onAdvanceNext,
+            if (isPaused) {
+                Button(
+                    onClick = onResume,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .height(52.dp)
-                        .testTag("session_next_button"),
+                        .testTag("session_resume_button"),
                 ) {
-                    Icon(Icons.Outlined.SkipNext, contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("পরেরটি", maxLines = 1)
+                    Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.action_resume))
+                }
+            } else {
+                Button(
+                    onClick = onPause,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("session_pause_button"),
+                ) {
+                    Icon(Icons.Outlined.Pause, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.action_pause))
                 }
             }
         }

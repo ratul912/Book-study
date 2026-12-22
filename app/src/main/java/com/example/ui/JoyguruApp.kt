@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -101,6 +102,7 @@ fun JoyguruApp(viewModel: MainViewModel) {
 
     var notificationGranted by remember { mutableStateOf(isNotificationGranted(context)) }
     var exactAlarmAllowed by remember { mutableStateOf(isExactAlarmAllowed(context)) }
+    var fullScreenIntentAllowed by remember { mutableStateOf(isFullScreenIntentAllowed(context)) }
 
     val notificationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
@@ -133,6 +135,7 @@ fun JoyguruApp(viewModel: MainViewModel) {
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationGranted = isNotificationGranted(context)
                 exactAlarmAllowed = isExactAlarmAllowed(context)
+                fullScreenIntentAllowed = isFullScreenIntentAllowed(context)
                 viewModel.refreshLocalDate()
             }
         }
@@ -268,7 +271,6 @@ fun JoyguruApp(viewModel: MainViewModel) {
                             onResume = viewModel::resumeSession,
                             onExtend = viewModel::extendTimer,
                             onStopAlarmOnly = viewModel::stopAlarmOnly,
-                            onAdvanceNext = viewModel::advanceToNext,
                             onStopSession = viewModel::stopSession,
                             onDismissSummary = viewModel::dismissCompletedSummary,
                             modifier = contentModifier,
@@ -283,6 +285,7 @@ fun JoyguruApp(viewModel: MainViewModel) {
                             settings = settings,
                             notificationPermissionGranted = notificationGranted,
                             exactAlarmAllowed = exactAlarmAllowed,
+                            fullScreenIntentAllowed = fullScreenIntentAllowed,
                             onAlarmSoundChanged = viewModel::setAlarmSoundEnabled,
                             onAlarmToneSelected = viewModel::setAlarmTone,
                             onVibrationChanged = viewModel::setVibrationEnabled,
@@ -332,6 +335,15 @@ private fun isExactAlarmAllowed(context: Context): Boolean {
     return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         val am = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
         am?.canScheduleExactAlarms() == true
+    } else {
+        true
+    }
+}
+
+private fun isFullScreenIntentAllowed(context: Context): Boolean {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        nm?.canUseFullScreenIntent() == true
     } else {
         true
     }
