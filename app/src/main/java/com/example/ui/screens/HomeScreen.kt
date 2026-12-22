@@ -44,6 +44,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -96,8 +97,23 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val isLocked = sessionSnapshot.isSessionActiveOrPaused
-    val displayTodayTotalMs = todaySavedTotalMs + if (isLocked) liveStopwatchMs else 0L
     val totalPlannedMinutes = remember(timers) { timers.sumOf { it.durationMinutes } }
+    val todayReadSoFarMs = todaySavedTotalMs + if (isLocked) liveStopwatchMs else 0L
+    val remainingSessionMs = if (isLocked) {
+        val pendingAfterCurrent = sessionSnapshot.entries
+            .drop(sessionSnapshot.currentIndex + 1)
+            .filter { it.status == TimerItemStatus.PENDING }
+            .sumOf { it.remainingMs }
+        liveRemainingMs + pendingAfterCurrent
+    } else {
+        totalPlannedMinutes * 60_000L
+    }
+    val todayGrandTotalMs = todayReadSoFarMs + remainingSessionMs
+    val activeSessionTotalPlannedMs = remember(sessionSnapshot.entries) {
+        sessionSnapshot.entries.sumOf { it.totalPlannedMs }
+    }
+    val sessionTimerCount = if (isLocked) sessionSnapshot.entries.size else timers.size
+    val sessionDurationDisplayMs = if (isLocked) activeSessionTotalPlannedMs else totalPlannedMinutes * 60_000L
     var timerPendingDelete by remember { mutableStateOf<BookTimer?>(null) }
 
     val statusByTimerId = remember(sessionSnapshot) {
@@ -232,13 +248,86 @@ fun HomeScreen(
                     }
 
                     Text(
-                        text = TimeUtils.formatDurationBengali(displayTodayTotalMs),
+                        text = TimeUtils.formatHoursMinutesBengali(todayGrandTotalMs),
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontFeatureSettings = "tnum",
                         ),
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.testTag("today_grand_total_text"),
                     )
+
+                    if (todayGrandTotalMs > 0L) {
+                        val progress = (todayReadSoFarMs.toFloat() / todayGrandTotalMs.toFloat()).coerceIn(0f, 1f)
+                        LinearProgressIndicator(
+                            progress = { progress },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "এখন পর্যন্ত পড়া হয়েছে",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        )
+                        Text(
+                            text = TimeUtils.formatHoursMinutesBengali(todayReadSoFarMs),
+                            style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.testTag("today_read_so_far_text"),
+                        )
+                    }
+
+                    if (sessionTimerCount > 0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.65f),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Timer,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                    Text(
+                                        text = "$sessionTimerCount টি টাইমার",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                Text(
+                                    text = "মোট ${TimeUtils.formatHoursMinutesBengali(sessionDurationDisplayMs)} চলবে",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.testTag("session_planned_summary_text"),
+                                )
+                            }
+                        }
+                    }
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),

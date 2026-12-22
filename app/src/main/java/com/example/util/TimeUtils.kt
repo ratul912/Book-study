@@ -49,6 +49,18 @@ object TimeUtils {
         }
     }
 
+    /** Formats duration cleanly in hours and minutes, e.g. "3 ঘণ্টা 12 মিনিট", "1 ঘণ্টা 2 মিনিট", "15 মিনিট", "0 মিনিট". */
+    fun formatHoursMinutesBengali(ms: Long): String {
+        val totalMinutes = (ms.coerceAtLeast(0L) / 60_000L)
+        val hours = totalMinutes / 60L
+        val minutes = totalMinutes % 60L
+        return when {
+            hours > 0L && minutes > 0L -> "$hours ঘণ্টা $minutes মিনিট"
+            hours > 0L -> "$hours ঘণ্টা"
+            else -> "$minutes মিনিট"
+        }
+    }
+
     fun formatMinutesBengali(minutes: Int): String {
         val h = minutes / 60
         val m = minutes % 60

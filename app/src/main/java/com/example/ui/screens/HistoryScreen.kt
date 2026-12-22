@@ -109,12 +109,12 @@ fun HistoryScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Text(
-                            text = stringResource(R.string.today_total_label),
+                            text = "এখন পর্যন্ত পড়া হয়েছে",
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
                         )
                         Text(
-                            text = TimeUtils.formatDurationBengali(todayTotalMs),
+                            text = TimeUtils.formatHoursMinutesBengali(todayTotalMs),
                             style = MaterialTheme.typography.headlineSmall.copy(fontFeatureSettings = "tnum"),
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimaryContainer,

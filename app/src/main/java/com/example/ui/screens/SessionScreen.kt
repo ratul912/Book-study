@@ -85,7 +85,9 @@ fun SessionScreen(
     liveStopwatchMs: Long,
     graceRemainingSeconds: Int,
     settings: AppSettings,
-    hasTimers: Boolean,
+    timerCount: Int,
+    totalPlannedSessionMs: Long,
+    todaySavedTotalMs: Long,
     onStartSession: () -> Unit,
     onGoHome: () -> Unit,
     onPause: () -> Unit,
@@ -109,7 +111,9 @@ fun SessionScreen(
                 )
             } else {
                 IdleSessionView(
-                    hasTimers = hasTimers,
+                    timerCount = timerCount,
+                    totalPlannedSessionMs = totalPlannedSessionMs,
+                    todaySavedTotalMs = todaySavedTotalMs,
                     onStartSession = onStartSession,
                     onGoHome = onGoHome,
                     modifier = modifier,
@@ -118,7 +122,9 @@ fun SessionScreen(
         }
         SessionPhase.IDLE -> {
             IdleSessionView(
-                hasTimers = hasTimers,
+                timerCount = timerCount,
+                totalPlannedSessionMs = totalPlannedSessionMs,
+                todaySavedTotalMs = todaySavedTotalMs,
                 onStartSession = onStartSession,
                 onGoHome = onGoHome,
                 modifier = modifier,
@@ -131,6 +137,7 @@ fun SessionScreen(
                 liveStopwatchMs = liveStopwatchMs,
                 graceRemainingSeconds = graceRemainingSeconds,
                 autoAdvanceEnabled = settings.autoAdvanceEnabled,
+                todaySavedTotalMs = todaySavedTotalMs,
                 onPause = onPause,
                 onResume = onResume,
                 onExtend = onExtend,
@@ -176,6 +183,7 @@ private fun ActiveSessionContent(
     liveStopwatchMs: Long,
     graceRemainingSeconds: Int,
     autoAdvanceEnabled: Boolean,
+    todaySavedTotalMs: Long,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onExtend: (Int) -> Unit,
@@ -283,6 +291,80 @@ private fun ActiveSessionContent(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     )
+                }
+            }
+        }
+
+        // Session summary strip (total today, read so far, timer count & total session length)
+        item {
+            val todayReadSoFarMs = todaySavedTotalMs + liveStopwatchMs
+            val pendingAfterCurrent = snapshot.entries
+                .drop(snapshot.currentIndex + 1)
+                .filter { it.status == TimerItemStatus.PENDING }
+                .sumOf { it.remainingMs }
+            val todayGrandTotalMs = todayReadSoFarMs + liveRemainingMs + pendingAfterCurrent
+            val totalSessionPlannedMs = snapshot.entries.sumOf { it.totalPlannedMs }
+
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                ),
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "আজকের মোট পড়ার সময়",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = TimeUtils.formatHoursMinutesBengali(todayGrandTotalMs),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "এখন পর্যন্ত পড়া হয়েছে",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = TimeUtils.formatHoursMinutesBengali(todayReadSoFarMs),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "মোট সেশন (${snapshot.entries.size} টি টাইমার)",
+                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Text(
+                            text = TimeUtils.formatHoursMinutesBengali(totalSessionPlannedMs),
+                            style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                 }
             }
         }
@@ -656,11 +738,16 @@ private fun ActiveSessionContent(
 
 @Composable
 private fun IdleSessionView(
-    hasTimers: Boolean,
+    timerCount: Int,
+    totalPlannedSessionMs: Long,
+    todaySavedTotalMs: Long,
     onStartSession: () -> Unit,
     onGoHome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val hasTimers = timerCount > 0
+    val todayGrandTotalMs = todaySavedTotalMs + totalPlannedSessionMs
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -693,16 +780,75 @@ private fun IdleSessionView(
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                text = if (hasTimers) {
-                    "আপনার তৈরি করা বইয়ের তালিকা অনুযায়ী ধারাবাহিক পড়ার সেশন শুরু করুন।"
-                } else {
-                    "সেশন শুরু করতে আগে হোম স্ক্রিন থেকে বইয়ের টাইমার যোগ করুন।"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+            if (hasTimers) {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)),
+                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "আজকের মোট পড়ার সময়",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                            Text(
+                                text = TimeUtils.formatHoursMinutesBengali(todayGrandTotalMs),
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "এখন পর্যন্ত পড়া হয়েছে",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                            Text(
+                                text = TimeUtils.formatHoursMinutesBengali(todaySavedTotalMs),
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = "$timerCount টি টাইমার",
+                                style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                            )
+                            Text(
+                                text = "মোট ${TimeUtils.formatHoursMinutesBengali(totalPlannedSessionMs)} চলবে",
+                                style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Text(
+                    text = "সেশন শুরু করতে আগে হোম স্ক্রিন থেকে বইয়ের টাইমার যোগ করুন।",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
             Spacer(Modifier.height(4.dp))
             if (hasTimers) {
                 Button(
