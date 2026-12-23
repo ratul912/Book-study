@@ -86,15 +86,48 @@ jobs:
 
       - name: Verify Firebase config and .env
         shell: bash
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
+
+          if [ ! -f app/google-services.json ] && [ -n "$GOOGLE_SERVICES_JSON" ]; then
+            echo "Restoring app/google-services.json from GOOGLE_SERVICES_JSON secret..."
+            mkdir -p app
+            TRIMMED="$(printf '%s' "$GOOGLE_SERVICES_JSON" | sed 's/^[[:space:]]*//')"
+            if [[ "$TRIMMED" == \{* ]]; then
+              printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON" | tr -d '[:space:]' | base64 -d > app/google-services.json
+            fi
+          fi
+
           if [ -f app/google-services.json ]; then
             echo "google-services.json: FOUND"
+            if ! grep -q "com.aistudio.joygurubooktime.kzvmpq" app/google-services.json; then
+              echo "::error::app/google-services.json does not contain package com.aistudio.joygurubooktime.kzvmpq."
+              exit 1
+            fi
+            if ! grep -q '"client_type"[[:space:]]*:[[:space:]]*3' app/google-services.json; then
+              echo "::error::app/google-services.json is missing OAuth client_type 3 (needed to generate default_web_client_id)."
+              exit 1
+            fi
           else
-            echo "::warning::app/google-services.json is MISSING from the repository. Google Sign-In and Firestore will not work."
+            echo "::error::app/google-services.json is MISSING! Upload app/google-services.json to the app/ folder OR add its full contents as GitHub Secret GOOGLE_SERVICES_JSON."
+            {
+              echo "## ❌ Missing Firebase Config: \`app/google-services.json\`"
+              echo ""
+              echo "The build stopped early because \`app/google-services.json\` was not found (without it, \`default_web_client_id\` cannot be generated)."
+              echo ""
+              echo "**How to fix (choose one):**"
+              echo "1. Add a GitHub Secret named \`GOOGLE_SERVICES_JSON\` containing the full text of your \`app/google-services.json\` file, then re-run this workflow."
+              echo "2. Or upload \`app/google-services.json\` directly into the \`app/\` folder of your private GitHub repository."
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
+
           if [ -f app/src/main/res/values/firebase_applet_config.xml ]; then
             echo "firebase_applet_config.xml: FOUND"
           else
