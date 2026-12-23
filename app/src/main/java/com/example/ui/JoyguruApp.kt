@@ -220,9 +220,10 @@ fun JoyguruApp(viewModel: MainViewModel) {
         SplashScreen(
             onFinished = {
                 viewModel.finishSplash()
-                viewModel.tryAutoSignIn(context)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isNotificationGranted(context)) {
                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    viewModel.tryAutoSignIn(context)
                 }
             },
         )
