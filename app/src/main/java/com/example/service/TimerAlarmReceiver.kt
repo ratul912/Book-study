@@ -10,6 +10,7 @@ class TimerAlarmReceiver : BroadcastReceiver() {
         val app = context.applicationContext as? JoyguruApplication ?: return
         when (intent?.action) {
             ACTION_GRACE_EXPIRED -> app.sessionEngine.onGraceExpired()
+            ACTION_TASK_TIMER_EXPIRED -> app.taskEngine.onTaskAlarmFired()
             else -> app.sessionEngine.onAlarmFired()
         }
     }
@@ -17,5 +18,6 @@ class TimerAlarmReceiver : BroadcastReceiver() {
     companion object {
         const val ACTION_TIMER_EXPIRED = "com.example.action.TIMER_EXPIRED"
         const val ACTION_GRACE_EXPIRED = "com.example.action.GRACE_EXPIRED"
+        const val ACTION_TASK_TIMER_EXPIRED = "com.example.action.TASK_TIMER_EXPIRED"
     }
 }

@@ -24,9 +24,20 @@ class SettingsRepository(private val context: Context) {
         val VIBRATION_ENABLED = booleanPreferencesKey("vibration_enabled")
         val AUTO_ADVANCE_ENABLED = booleanPreferencesKey("auto_advance_enabled")
         val AUTO_ADVANCE_SECONDS = intPreferencesKey("auto_advance_seconds_v2")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val FONT_SCALE = stringPreferencesKey("font_scale")
+        val TASK_REMINDERS_ENABLED = booleanPreferencesKey("task_reminders_enabled")
     }
 
     val settingsFlow: Flow<AppSettings> = context.joyguruDataStore.data.map { prefs ->
+        val themeMode = prefs[Keys.THEME_MODE]?.let { raw ->
+            runCatching { ThemeMode.valueOf(raw) }.getOrNull()
+        } ?: ThemeMode.LIGHT
+
+        val fontScale = prefs[Keys.FONT_SCALE]?.let { raw ->
+            runCatching { FontScaleOption.valueOf(raw) }.getOrNull()
+        } ?: FontScaleOption.MEDIUM
+
         AppSettings(
             alarmSoundEnabled = prefs[Keys.ALARM_SOUND_ENABLED] ?: true,
             alarmToneUri = prefs[Keys.ALARM_TONE_URI],
@@ -34,6 +45,9 @@ class SettingsRepository(private val context: Context) {
             vibrationEnabled = prefs[Keys.VIBRATION_ENABLED] ?: true,
             autoAdvanceEnabled = prefs[Keys.AUTO_ADVANCE_ENABLED] ?: true,
             autoAdvanceSeconds = prefs[Keys.AUTO_ADVANCE_SECONDS] ?: DEFAULT_AUTO_ADVANCE_SECONDS,
+            themeMode = themeMode,
+            fontScale = fontScale,
+            taskRemindersEnabled = prefs[Keys.TASK_REMINDERS_ENABLED] ?: true,
         )
     }
 
@@ -63,5 +77,17 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.AUTO_ADVANCE_ENABLED] = enabled
             prefs[Keys.AUTO_ADVANCE_SECONDS] = seconds.coerceIn(5, 300)
         }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        context.joyguruDataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setFontScale(scale: FontScaleOption) {
+        context.joyguruDataStore.edit { it[Keys.FONT_SCALE] = scale.name }
+    }
+
+    suspend fun setTaskRemindersEnabled(enabled: Boolean) {
+        context.joyguruDataStore.edit { it[Keys.TASK_REMINDERS_ENABLED] = enabled }
     }
 }

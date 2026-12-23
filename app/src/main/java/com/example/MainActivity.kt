@@ -6,6 +6,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.AppTab
 import com.example.ui.JoyguruApp
 import com.example.ui.MainViewModel
@@ -19,7 +21,12 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleIntent(intent)
         setContent {
-            JoyguruTheme {
+            val settings by mainViewModel.settings.collectAsStateWithLifecycle()
+            JoyguruTheme(
+                themeMode = settings.themeMode,
+                fontScaleOption = settings.fontScale,
+                dynamicColor = false,
+            ) {
                 JoyguruApp(viewModel = mainViewModel)
             }
         }
@@ -32,13 +39,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.getBooleanExtra(EXTRA_OPEN_SESSION, false) == true) {
-            mainViewModel.selectTab(AppTab.SESSION)
-            mainViewModel.finishSplash()
+        when {
+            intent?.getBooleanExtra(EXTRA_OPEN_TASKS, false) == true -> {
+                mainViewModel.selectTab(AppTab.TASKS)
+                mainViewModel.finishSplash()
+            }
+            intent?.getBooleanExtra(EXTRA_OPEN_SESSION, false) == true -> {
+                mainViewModel.openSessionDetail()
+                mainViewModel.finishSplash()
+            }
         }
     }
 
     companion object {
         const val EXTRA_OPEN_SESSION = "extra_open_session"
+        const val EXTRA_OPEN_TASKS = "extra_open_tasks"
     }
 }

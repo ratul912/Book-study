@@ -8,9 +8,11 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,24 +25,36 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Alarm
 import androidx.compose.material.icons.outlined.BatteryAlert
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.CloudSync
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Logout
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Vibration
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,24 +65,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.AppSettings
+import com.example.data.CloudSyncState
+import com.example.data.CloudSyncStatus
+import com.example.data.FontScaleOption
+import com.example.data.ThemeMode
 import com.example.ui.theme.LocalStatusColors
+import com.example.util.TimeUtils
 
 private val GraceOptionsSeconds = listOf(10, 30, 60, 90, 120)
 
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    userDisplayName: String?,
+    userEmail: String?,
+    cloudSyncState: CloudSyncState,
     notificationPermissionGranted: Boolean,
     exactAlarmAllowed: Boolean,
     fullScreenIntentAllowed: Boolean,
     batteryOptimizationIgnored: Boolean,
+    onSyncNow: () -> Unit,
+    onSignOut: () -> Unit,
+    onThemeModeChanged: (ThemeMode) -> Unit,
+    onFontScaleChanged: (FontScaleOption) -> Unit,
+    onTaskRemindersEnabledChanged: (Boolean) -> Unit,
     onAlarmSoundChanged: (Boolean) -> Unit,
     onAlarmToneSelected: (uri: String?, title: String) -> Unit,
     onVibrationChanged: (Boolean) -> Unit,
@@ -80,6 +109,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val statusColors = LocalStatusColors.current
     var showClearConfirm by remember { mutableStateOf(false) }
+    var showSignOutConfirm by remember { mutableStateOf(false) }
 
     val ringtonePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult(),
@@ -112,20 +142,212 @@ fun SettingsScreen(
             )
         }
 
-        // Alarm & sound section
+        // Google Account & Cloud Sync card
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(20.dp),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(50.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primaryContainer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Person,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(26.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = userDisplayName?.takeIf { it.isNotBlank() } ?: "সাধক",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = userEmail?.takeIf { it.isNotBlank() } ?: "Google অ্যাকাউন্ট সংযুক্ত",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        Icon(
+                            imageVector = when (cloudSyncState.status) {
+                                CloudSyncStatus.SYNCED -> Icons.Outlined.CloudDone
+                                CloudSyncStatus.ERROR -> Icons.Outlined.WarningAmber
+                                else -> Icons.Outlined.CloudSync
+                            },
+                            contentDescription = "ক্লাউড সিঙ্ক",
+                            tint = when (cloudSyncState.status) {
+                                CloudSyncStatus.SYNCED -> statusColors.completed
+                                CloudSyncStatus.ERROR -> MaterialTheme.colorScheme.error
+                                else -> MaterialTheme.colorScheme.secondary
+                            },
+                        )
+                    }
+
+                    Text(
+                        text = when (cloudSyncState.status) {
+                            CloudSyncStatus.SYNCING -> "ক্লাউডে ডেটা সিঙ্ক হচ্ছে…"
+                            CloudSyncStatus.SYNCED -> if (cloudSyncState.lastSyncedAtMs > 0L) {
+                                "সর্বশেষ সিঙ্ক: ${TimeUtils.formatDateLabel(TimeUtils.localDateKey(cloudSyncState.lastSyncedAtMs))}, ${TimeUtils.formatLocalTime(cloudSyncState.lastSyncedAtMs)}"
+                            } else "ক্লাউডে সুরক্ষিত আছে।"
+                            CloudSyncStatus.ERROR -> cloudSyncState.lastErrorBn ?: "ক্লাউড সিঙ্কে সমস্যা হয়েছে।"
+                            CloudSyncStatus.IDLE -> "বই, সাধনা টাস্ক ও ইতিহাস Google অ্যাকাউন্টে সিঙ্ক হবে।"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+                        color = if (cloudSyncState.status == CloudSyncStatus.ERROR) {
+                            MaterialTheme.colorScheme.error
+                        } else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        FilledTonalButton(
+                            onClick = onSyncNow,
+                            enabled = cloudSyncState.status != CloudSyncStatus.SYNCING,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("settings_sync_now_button"),
+                        ) {
+                            if (cloudSyncState.status == CloudSyncStatus.SYNCING) {
+                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                                Spacer(Modifier.width(6.dp))
+                                Text("সিঙ্ক হচ্ছে")
+                            } else {
+                                Icon(Icons.Outlined.CloudSync, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(stringResource(R.string.auth_sync_now))
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = { showSignOutConfirm = true },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("settings_sign_out_button"),
+                        ) {
+                            Icon(Icons.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(stringResource(R.string.auth_sign_out))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Appearance (Theme + Font Scale)
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = "অ্যাপিয়ারেন্স ও থিম",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Outlined.Palette, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("থিম", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        ThemeMode.entries.forEach { mode ->
+                            FilterChip(
+                                selected = settings.themeMode == mode,
+                                onClick = { onThemeModeChanged(mode) },
+                                label = { Text(mode.labelBn) },
+                                modifier = Modifier.testTag("theme_chip_${mode.name.lowercase()}"),
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Icons.Outlined.FormatSize, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Text("ফন্ট সাইজ", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        FontScaleOption.entries.forEach { option ->
+                            FilterChip(
+                                selected = settings.fontScale == option,
+                                onClick = { onFontScaleChanged(option) },
+                                label = { Text(option.labelBn) },
+                                modifier = Modifier.testTag("font_chip_${option.name.lowercase()}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Alarm, sound & reminders section
+        item {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "অ্যালার্ম ও সাউন্ড",
+                        text = "স্মরণিকা ও নোটিফিকেশন",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Spacer(Modifier.height(8.dp))
+
+                    SettingSwitchRow(
+                        icon = Icons.Outlined.NotificationsActive,
+                        title = "দৈনিক টাস্ক রিমাইন্ডার",
+                        subtitle = "ধ্যান, আসন, প্রাণায়াম, মন্ত্র ও পূজার নির্ধারিত সময়ে জানাবে",
+                        checked = settings.taskRemindersEnabled,
+                        onCheckedChange = onTaskRemindersEnabledChanged,
+                        testTag = "setting_task_reminders_switch",
+                    )
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
 
                     SettingSwitchRow(
                         icon = Icons.Outlined.Alarm,
@@ -164,10 +386,7 @@ fun SettingsScreen(
                             tint = if (settings.alarmSoundEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "অ্যালার্ম টোন",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
+                            Text(text = "অ্যালার্ম টোন", style = MaterialTheme.typography.bodyLarge)
                             Text(
                                 text = settings.alarmToneTitle,
                                 style = MaterialTheme.typography.bodySmall,
@@ -195,11 +414,11 @@ fun SettingsScreen(
             }
         }
 
-        // Auto-advance & 5s tone behavior section
+        // Auto-advance & 60s lock-screen window
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -218,12 +437,9 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                            Text("স্বয়ংক্রিয়ভাবে পরের টাইমার", style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                text = "স্বয়ংক্রিয়ভাবে পরের টাইমার",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = "সময় না বাড়ালে নির্দিষ্ট সময় পর পরের বইয়ের টাইমার শুরু হবে",
+                                "সময় না বাড়ালে নির্দিষ্ট সময় পর পরের বইয়ের টাইমার শুরু হবে",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -262,12 +478,7 @@ fun SettingsScreen(
                     }
 
                     Text(
-                        text = "একটি টাইমার শেষ হলে একবার ছোট নোটিফিকেশন টোন (1-3 সেকেন্ড) বাজবে এবং ফোন লক থাকলেও স্ক্রিন জ্বলে ${settings.autoAdvanceSeconds} সেকেন্ডের সময় বাড়ানোর পপআপ দেখাবে। এই সময়ে +2, +5 বা +10 মিনিট যোগ করা যাবে (সর্বোচ্চ 2 বার)। " +
-                            if (settings.autoAdvanceEnabled) {
-                                "সময় না বাড়ালে ${settings.autoAdvanceSeconds} সেকেন্ড পর পরের টাইমার নিজেই শুরু হবে।"
-                            } else {
-                                "ম্যানুয়াল মোড চালু আছে, তাই আপনি চাপ না দেওয়া পর্যন্ত পরের টাইমার শুরু হবে না।"
-                            },
+                        text = "স্ক্রিন বন্ধ থাকলেও AlarmClock মোডে কাউন্টডাউন একদম থামবে না। সময় শেষ হলে 1–3 সেকেন্ডের ছোট টোন বেজে ${settings.autoAdvanceSeconds} সেকেন্ডের লক-স্ক্রিন পপআপ দেখাবে (+2, +5, +10 মিনিট যোগ করার সুযোগ, সর্বোচ্চ 2 বার)।",
                         style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -275,11 +486,11 @@ fun SettingsScreen(
             }
         }
 
-        // Permissions & reliability section
+        // Permissions & battery reliability
         item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = MaterialTheme.shapes.large,
+                shape = RoundedCornerShape(20.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(
@@ -292,126 +503,49 @@ fun SettingsScreen(
                         fontWeight = FontWeight.SemiBold,
                     )
 
-                    // Notifications permission
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (notificationPermissionGranted) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
-                            contentDescription = null,
-                            tint = if (notificationPermissionGranted) statusColors.completed else statusColors.paused,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "নোটিফিকেশন অনুমতি",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = if (notificationPermissionGranted) {
-                                    "চালু আছে — ব্যাকগ্রাউন্ডে টাইমার ও অ্যালার্ম দেখাবে।"
-                                } else {
-                                    "বন্ধ আছে — অনুমতি না দিলে অ্যাপ বন্ধ থাকলে টাইমার শেষের নোটিফিকেশন দেখা যাবে না।"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (!notificationPermissionGranted) {
-                            TextButton(onClick = onRequestNotificationPermission) {
-                                Text("চালু করুন")
-                            }
-                        }
-                    }
+                    PermissionStatusRow(
+                        icon = if (notificationPermissionGranted) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
+                        granted = notificationPermissionGranted,
+                        title = "নোটিফিকেশন অনুমতি",
+                        subtitle = if (notificationPermissionGranted) "চালু আছে — ব্যাকগ্রাউন্ডে টাইমার ও অ্যালার্ম দেখাবে।" else "বন্ধ আছে — টাইমার শেষের নোটিফিকেশন দেখাতে অনুমতি দিন।",
+                        actionLabel = if (!notificationPermissionGranted) "চালু করুন" else null,
+                        onAction = onRequestNotificationPermission,
+                    )
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Exact alarm permission (Android 12+)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (exactAlarmAllowed) Icons.Outlined.CheckCircle else Icons.Outlined.Notifications,
-                            contentDescription = null,
-                            tint = if (exactAlarmAllowed) statusColors.completed else statusColors.paused,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "নির্ভুল অ্যালার্ম অনুমতি",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = if (exactAlarmAllowed) {
-                                    "চালু আছে — স্ক্রিন বন্ধ থাকলেও সঠিক সময়ে টাইমার শেষ হবে।"
-                                } else {
-                                    "বন্ধ থাকলে ব্যাটারি-সেভিং মোডে অ্যালার্ম কয়েক মিনিট দেরিতে বাজতে পারে।"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !exactAlarmAllowed) {
-                            TextButton(
-                                onClick = {
-                                    val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                    runCatching { context.startActivity(intent) }
-                                },
-                            ) {
-                                Text("সেটিংস")
+                    PermissionStatusRow(
+                        icon = if (exactAlarmAllowed) Icons.Outlined.CheckCircle else Icons.Outlined.Notifications,
+                        granted = exactAlarmAllowed,
+                        title = "নির্ভুল অ্যালার্ম অনুমতি",
+                        subtitle = if (exactAlarmAllowed) "চালু আছে — স্ক্রিন বন্ধেও সঠিক সময়ে অ্যালার্ম বাজবে।" else "বন্ধ থাকলে ব্যাটারি সেভিংয়ে দেরি হতে পারে।",
+                        actionLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !exactAlarmAllowed) "সেটিংস" else null,
+                        onAction = {
+                            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                data = Uri.parse("package:${context.packageName}")
                             }
-                        }
-                    }
+                            runCatching { context.startActivity(intent) }
+                        },
+                    )
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Full-screen lock-screen popup permission (Android 14+)
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Icon(
-                            imageVector = if (fullScreenIntentAllowed) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
-                            contentDescription = null,
-                            tint = if (fullScreenIntentAllowed) statusColors.completed else statusColors.paused,
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "লক-স্ক্রিন পপআপ অনুমতি",
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            Text(
-                                text = if (fullScreenIntentAllowed) {
-                                    "চালু আছে — মোবাইল লক থাকলেও টাইমার শেষ হলে লাইট জ্বলে পপআপ দেখাবে।"
-                                } else {
-                                    "বন্ধ থাকলে লক স্ক্রিনে সময় বাড়ানোর ফুল-স্ক্রিন পপআপ নাও আসতে পারে।"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !fullScreenIntentAllowed) {
-                            TextButton(
-                                onClick = {
-                                    val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
-                                        data = Uri.parse("package:${context.packageName}")
-                                    }
-                                    runCatching { context.startActivity(intent) }
-                                },
-                            ) {
-                                Text("চালু করুন")
+                    PermissionStatusRow(
+                        icon = if (fullScreenIntentAllowed) Icons.Outlined.CheckCircle else Icons.Outlined.WarningAmber,
+                        granted = fullScreenIntentAllowed,
+                        title = "লক-স্ক্রিন পপআপ অনুমতি",
+                        subtitle = if (fullScreenIntentAllowed) "চালু আছে — ফোন লক থাকলেও পপআপ দেখাবে।" else "বন্ধ থাকলে লক স্ক্রিনে পপআপ নাও আসতে পারে।",
+                        actionLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !fullScreenIntentAllowed) "চালু করুন" else null,
+                        onAction = {
+                            val intent = Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT).apply {
+                                data = Uri.parse("package:${context.packageName}")
                             }
-                        }
-                    }
+                            runCatching { context.startActivity(intent) }
+                        },
+                    )
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    // Battery optimization status + direct dialog & App Info shortcut
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -427,15 +561,12 @@ fun SettingsScreen(
                                 tint = if (batteryOptimizationIgnored) statusColors.completed else statusColors.paused,
                             )
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "ব্যাটারি অপ্টিমাইজেশন (Joyguru Book Time)",
-                                    style = MaterialTheme.typography.bodyLarge,
-                                )
+                                Text("ব্যাটারি অপ্টিমাইজেশন (Joyguru Book Time)", style = MaterialTheme.typography.bodyLarge)
                                 Text(
                                     text = if (batteryOptimizationIgnored) {
-                                        "Unrestricted চালু আছে — পাওয়ার বাটন চাপলেও টাইমার চলবে।"
+                                        "Unrestricted চালু আছে — স্ক্রিন বন্ধ থাকলেও টাইমার চলবে।"
                                     } else {
-                                        "সীমাবদ্ধ আছে — সরাসরি Allow দিন অথবা অ্যাপ তথ্য পেজ থেকে Battery → Unrestricted করুন।"
+                                        "সীমাবদ্ধ আছে — Allow দিন বা অ্যাপ তথ্য → Battery → Unrestricted করুন।"
                                     },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -485,6 +616,7 @@ fun SettingsScreen(
         item {
             OutlinedButton(
                 onClick = { showClearConfirm = true },
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -498,7 +630,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    text = "সব পড়ার ইতিহাস মুছে ফেলুন",
+                    text = "সব পড়া ও সাধনার ইতিহাস মুছে ফেলুন",
                     color = MaterialTheme.colorScheme.error,
                 )
             }
@@ -521,7 +653,7 @@ fun SettingsScreen(
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = "জয়গুরু বুক সময় • v1.0 • Android 11+",
+                    text = "জয়গুরু বুক সময় • v1.0 • অফলাইন + ক্লাউড সিঙ্ক",
                     style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -535,7 +667,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { showClearConfirm = false },
             title = { Text(stringResource(R.string.confirm_clear_history_title)) },
-            text = { Text(stringResource(R.string.confirm_clear_history_body)) },
+            text = { Text("সংরক্ষিত সব দিনের পড়ার সেশন, সম্পন্ন সাধনা টাস্ক ও ক্লাউড ইতিহাস মুছে যাবে।") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -543,10 +675,7 @@ fun SettingsScreen(
                         onClearHistory()
                     },
                 ) {
-                    Text(
-                        text = stringResource(R.string.action_delete),
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                    Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error)
                 }
             },
             dismissButton = {
@@ -555,6 +684,66 @@ fun SettingsScreen(
                 }
             },
         )
+    }
+
+    if (showSignOutConfirm) {
+        AlertDialog(
+            onDismissRequest = { showSignOutConfirm = false },
+            title = { Text("সাইন আউট করবেন?") },
+            text = { Text("আপনার ডেটা ক্লাউডে সুরক্ষিত থাকবে। পরে একই Google অ্যাকাউন্ট দিয়ে আবার সাইন ইন করলে সব ফিরে পাবেন।") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showSignOutConfirm = false
+                        onSignOut()
+                    },
+                    modifier = Modifier.testTag("confirm_sign_out_button"),
+                ) {
+                    Text(stringResource(R.string.auth_sign_out), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSignOutConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun PermissionStatusRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    granted: Boolean,
+    title: String,
+    subtitle: String,
+    actionLabel: String?,
+    onAction: () -> Unit,
+) {
+    val statusColors = LocalStatusColors.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (granted) statusColors.completed else statusColors.paused,
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        if (actionLabel != null) {
+            TextButton(onClick = onAction) {
+                Text(actionLabel)
+            }
+        }
     }
 }
 

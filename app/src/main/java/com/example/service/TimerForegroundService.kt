@@ -80,11 +80,11 @@ class TimerForegroundService : Service() {
             while (isActive) {
                 val phase = engine.snapshot.value.phase
                 if (phase == SessionPhase.RUNNING || phase == SessionPhase.RINGING) {
-                    engine.tick()
-                    delay(500L)
+                    engine.tick(forceNotif = false)
+                    delay(1000L)
                 } else if (phase == SessionPhase.PAUSED) {
                     releaseWakeLock()
-                    delay(1000L)
+                    delay(1500L)
                 } else {
                     stopServiceGracefully()
                     break

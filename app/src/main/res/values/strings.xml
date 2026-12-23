@@ -6,9 +6,13 @@
     <string name="brand_book_somoy">বুক সময়</string>
     <string name="splash_artwork_desc">খোলা বই ও ঘড়ির চিত্র</string>
     <string name="nav_home">হোম</string>
-    <string name="nav_session">সেশন</string>
+    <string name="nav_books">বই</string>
+    <string name="nav_tasks">টাস্ক</string>
     <string name="nav_history">ইতিহাস</string>
     <string name="nav_settings">সেটিংস</string>
+    <string name="auth_google_button">Google দিয়ে সাইন ইন করুন</string>
+    <string name="auth_sign_out">সাইন আউট</string>
+    <string name="auth_sync_now">এখনই সিঙ্ক করুন</string>
 
     <string name="notification_channel_timer_name">চলমান পড়ার টাইমার</string>
     <string name="notification_channel_timer_desc">সেশন চলাকালীন বাকি সময় ও নিয়ন্ত্রণ দেখায়</string>

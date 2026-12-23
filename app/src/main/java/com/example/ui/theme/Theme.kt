@@ -15,7 +15,12 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.example.data.FontScaleOption
+import com.example.data.SadhanaCategory
+import com.example.data.ThemeMode
 
 @Immutable
 data class StatusColors(
@@ -26,6 +31,29 @@ data class StatusColors(
     val ringing: Color,
     val ringingContainer: Color,
 )
+
+@Immutable
+data class CategoryColorPair(
+    val content: Color,
+    val container: Color,
+)
+
+@Immutable
+data class CategoryColors(
+    val meditation: CategoryColorPair,
+    val asana: CategoryColorPair,
+    val pranayama: CategoryColorPair,
+    val mantra: CategoryColorPair,
+    val puja: CategoryColorPair,
+) {
+    fun forCategory(category: SadhanaCategory): CategoryColorPair = when (category) {
+        SadhanaCategory.MEDITATION -> meditation
+        SadhanaCategory.ASANA -> asana
+        SadhanaCategory.PRANAYAMA -> pranayama
+        SadhanaCategory.MANTRA -> mantra
+        SadhanaCategory.PUJA -> puja
+    }
+}
 
 val LocalStatusColors = staticCompositionLocalOf {
     StatusColors(
@@ -38,15 +66,25 @@ val LocalStatusColors = staticCompositionLocalOf {
     )
 }
 
+val LocalCategoryColors = staticCompositionLocalOf {
+    CategoryColors(
+        meditation = CategoryColorPair(CatMeditationLight, CatMeditationContainerLight),
+        asana = CategoryColorPair(CatAsanaLight, CatAsanaContainerLight),
+        pranayama = CategoryColorPair(CatPranayamaLight, CatPranayamaContainerLight),
+        mantra = CategoryColorPair(CatMantraLight, CatMantraContainerLight),
+        puja = CategoryColorPair(CatPujaLight, CatPujaContainerLight),
+    )
+}
+
 private val LightColorScheme = lightColorScheme(
     primary = SaffronPrimaryLight,
     onPrimary = OnSaffronLight,
     primaryContainer = SaffronContainerLight,
     onPrimaryContainer = OnSaffronContainerLight,
-    secondary = IndigoSecondaryLight,
-    onSecondary = OnIndigoLight,
-    secondaryContainer = IndigoContainerLight,
-    onSecondaryContainer = OnIndigoContainerLight,
+    secondary = TealSecondaryLight,
+    onSecondary = OnTealLight,
+    secondaryContainer = TealContainerLight,
+    onSecondaryContainer = OnTealContainerLight,
     tertiary = SageTertiaryLight,
     onTertiary = OnSageLight,
     tertiaryContainer = SageContainerLight,
@@ -66,10 +104,10 @@ private val DarkColorScheme = darkColorScheme(
     onPrimary = OnSaffronDark,
     primaryContainer = SaffronContainerDark,
     onPrimaryContainer = OnSaffronContainerDark,
-    secondary = IndigoSecondaryDark,
-    onSecondary = OnIndigoDark,
-    secondaryContainer = IndigoContainerDark,
-    onSecondaryContainer = OnIndigoContainerDark,
+    secondary = TealSecondaryDark,
+    onSecondary = OnTealDark,
+    secondaryContainer = TealContainerDark,
+    onSecondaryContainer = OnTealContainerDark,
     tertiary = SageTertiaryDark,
     onTertiary = OnSageDark,
     tertiaryContainer = SageContainerDark,
@@ -94,10 +132,18 @@ private val AppShapes = Shapes(
 
 @Composable
 fun JoyguruTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
-    dynamicColor: Boolean = true,
+    themeMode: ThemeMode = ThemeMode.LIGHT,
+    fontScaleOption: FontScaleOption = FontScaleOption.MEDIUM,
+    dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val systemDark = isSystemInDarkTheme()
+    val darkTheme = when (themeMode) {
+        ThemeMode.LIGHT -> false
+        ThemeMode.DARK -> true
+        ThemeMode.SYSTEM -> systemDark
+    }
+
     val context = LocalContext.current
     val colorScheme = when {
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
@@ -127,7 +173,35 @@ fun JoyguruTheme(
         )
     }
 
-    CompositionLocalProvider(LocalStatusColors provides statusColors) {
+    val categoryColors = if (darkTheme) {
+        CategoryColors(
+            meditation = CategoryColorPair(CatMeditationDark, CatMeditationContainerDark),
+            asana = CategoryColorPair(CatAsanaDark, CatAsanaContainerDark),
+            pranayama = CategoryColorPair(CatPranayamaDark, CatPranayamaContainerDark),
+            mantra = CategoryColorPair(CatMantraDark, CatMantraContainerDark),
+            puja = CategoryColorPair(CatPujaDark, CatPujaContainerDark),
+        )
+    } else {
+        CategoryColors(
+            meditation = CategoryColorPair(CatMeditationLight, CatMeditationContainerLight),
+            asana = CategoryColorPair(CatAsanaLight, CatAsanaContainerLight),
+            pranayama = CategoryColorPair(CatPranayamaLight, CatPranayamaContainerLight),
+            mantra = CategoryColorPair(CatMantraLight, CatMantraContainerLight),
+            puja = CategoryColorPair(CatPujaLight, CatPujaContainerLight),
+        )
+    }
+
+    val currentDensity = LocalDensity.current
+    val scaledDensity = Density(
+        density = currentDensity.density,
+        fontScale = currentDensity.fontScale * fontScaleOption.multiplier,
+    )
+
+    CompositionLocalProvider(
+        LocalStatusColors provides statusColors,
+        LocalCategoryColors provides categoryColors,
+        LocalDensity provides scaledDensity,
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AppTypography,

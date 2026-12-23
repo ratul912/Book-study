@@ -17,6 +17,10 @@ class BootReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 app.sessionEngine.restoreFromDatabase(fromBoot = true)
+                app.taskEngine.restoreFromDatabase(fromBoot = true)
+                val settings = app.settingsRepository.getSettingsOnce()
+                val tasks = app.taskRepository.getAllTasksOnce()
+                TaskReminderScheduler.rescheduleAll(app, tasks, settings.taskRemindersEnabled)
             } finally {
                 pending.finish()
             }

@@ -11,7 +11,9 @@ object TimeUtils {
         "জুলাই", "আগস্ট", "সেপ্টেম্বর", "অক্টোবর", "নভেম্বর", "ডিসেম্বর",
     )
 
-    /** Formats milliseconds as HH:MM:SS or MM:SS using Western digits (0-9). */
+    val bengaliWeekdaysShort = arrayOf("রবি", "সোম", "মঙ্গল", "বুধ", "বৃহ", "শুক্র", "শনি")
+
+    /** Formats milliseconds as HH:MM:SS or MM:SS using English digits (0-9). */
     fun formatClock(ms: Long): String {
         val totalSeconds = (ms.coerceAtLeast(0L) + 999L) / 1000L
         return formatSeconds(totalSeconds)
@@ -69,6 +71,44 @@ object TimeUtils {
             h > 0 -> "$h ঘণ্টা"
             else -> "$m মিনিট"
         }
+    }
+
+    fun formatReminderTime(hour24: Int, minute: Int): String {
+        val h = hour24.coerceIn(0, 23)
+        val m = minute.coerceIn(0, 59)
+        val period = when {
+            h < 5 -> "রাত"
+            h < 12 -> "সকাল"
+            h < 16 -> "দুপুর"
+            h < 19 -> "বিকেল"
+            else -> "সন্ধ্যা/রাত"
+        }
+        val hour12 = when {
+            h == 0 -> 12
+            h > 12 -> h - 12
+            else -> h
+        }
+        return String.format(Locale.US, "%s %d:%02d", period, hour12, m)
+    }
+
+    fun greetingForCurrentHour(): String {
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+        return when {
+            hour < 5 -> "শুভ রাত্রি"
+            hour < 12 -> "শুভ সকাল"
+            hour < 16 -> "শুভ দুপুর"
+            hour < 20 -> "শুভ সন্ধ্যা"
+            else -> "শুভ রাত্রি"
+        }
+    }
+
+    fun monthYearLabel(year: Int, monthZeroIndexed: Int): String {
+        val name = bengaliMonths.getOrElse(monthZeroIndexed) { "" }
+        return "$name $year"
+    }
+
+    fun dateKeyFor(year: Int, monthZeroIndexed: Int, day: Int): String {
+        return String.format(Locale.US, "%04d-%02d-%02d", year, monthZeroIndexed + 1, day)
     }
 
     /** Returns local calendar date key in YYYY-MM-DD format. */

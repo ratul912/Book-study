@@ -11,17 +11,24 @@ import com.example.MainActivity
 import com.example.R
 import com.example.TimerAlertActivity
 import com.example.data.ActiveSessionSnapshot
+import com.example.data.ActiveTaskSnapshot
+import com.example.data.SadhanaCategory
 import com.example.data.SessionPhase
+import com.example.data.TaskTimerPhase
 import com.example.util.TimeUtils
 
 object NotificationHelper {
     const val CHANNEL_TIMER = "joyguru_timer_ongoing"
     const val CHANNEL_ALARM = "joyguru_timer_alarm"
     const val CHANNEL_RECOVERY = "joyguru_timer_recovery"
+    const val CHANNEL_TASK_REMINDER = "joyguru_task_reminder"
 
     const val NOTIF_ID_SERVICE = 1001
     const val NOTIF_ID_ALARM = 1002
     const val NOTIF_ID_RECOVERY = 1003
+    const val NOTIF_ID_TASK_COMPLETE = 1004
+    const val NOTIF_ID_TASK_ONGOING = 1005
+    const val NOTIF_ID_REMINDER_BASE = 2000
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -43,7 +50,6 @@ object NotificationHelper {
             NotificationManager.IMPORTANCE_HIGH,
         ).apply {
             description = context.getString(R.string.notification_channel_alarm_desc)
-            // Short notification tone is controlled cleanly by AlarmPlayer so it stops immediately on action/advance.
             setSound(null, null)
             enableVibration(false)
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
@@ -59,20 +65,39 @@ object NotificationHelper {
             lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         }
 
-        nm.createNotificationChannels(listOf(timerChannel, alarmChannel, recoveryChannel))
+        val reminderChannel = NotificationChannel(
+            CHANNEL_TASK_REMINDER,
+            "সাধনা রিমাইন্ডার",
+            NotificationManager.IMPORTANCE_HIGH,
+        ).apply {
+            description = "ধ্যান, আসন, প্রাণায়াম, মন্ত্র ও পূজার দৈনিক রিমাইন্ডার"
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
+        nm.createNotificationChannels(listOf(timerChannel, alarmChannel, recoveryChannel, reminderChannel))
     }
 
-    private fun openAppIntent(context: Context, openSessionTab: Boolean = true): PendingIntent {
+    private fun openAppIntent(
+        context: Context,
+        openSessionTab: Boolean = true,
+        openTasksTab: Boolean = false,
+        reqCode: Int = 0,
+    ): PendingIntent {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
             putExtra(MainActivity.EXTRA_OPEN_SESSION, openSessionTab)
+            putExtra(MainActivity.EXTRA_OPEN_TASKS, openTasksTab)
         }
         return PendingIntent.getActivity(
             context,
-            0,
+            reqCode,
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+    }
+
+    fun buildMainShowPendingIntent(context: Context): PendingIntent {
+        return openAppIntent(context, openSessionTab = true, openTasksTab = false, reqCode = 399)
     }
 
     fun buildAlertActivityIntent(context: Context): Intent {
@@ -105,7 +130,11 @@ object NotificationHelper {
         )
     }
 
-    /** Silent ongoing foreground service notification (updated periodically without disturbing full-screen alerts). */
+    /**
+     * Silent ongoing foreground service notification.
+     * Uses SystemUI native countdown chronometer when RUNNING so the timer keeps ticking smoothly
+     * even when the phone screen is off — without spamming NotificationManager!
+     */
     fun buildOngoingServiceNotification(
         context: Context,
         snapshot: ActiveSessionSnapshot,
@@ -117,6 +146,7 @@ object NotificationHelper {
         val bookName = entry?.bookName ?: context.getString(R.string.app_name)
         val isRinging = snapshot.phase == SessionPhase.RINGING
         val isPaused = snapshot.phase == SessionPhase.PAUSED
+        val isRunning = snapshot.phase == SessionPhase.RUNNING
 
         val title = when {
             isRinging -> "সময় শেষ: $bookName"
@@ -131,7 +161,7 @@ object NotificationHelper {
                 "পরের টাইমার শুরু হচ্ছে..."
             }
             isPaused -> "বাকি ${TimeUtils.formatClock(remainingMs)} • মোট ${TimeUtils.formatStopwatch(stopwatchMs)}"
-            else -> "বাকি ${TimeUtils.formatClock(remainingMs)} • মোট ${TimeUtils.formatStopwatch(stopwatchMs)}"
+            else -> "টাইমার ${snapshot.currentIndex + 1}/${snapshot.entries.size} • মোট ${TimeUtils.formatStopwatch(stopwatchMs)}"
         }
 
         val builder = NotificationCompat.Builder(context, CHANNEL_TIMER)
@@ -144,7 +174,28 @@ object NotificationHelper {
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setContentIntent(if (isRinging) openAlertPendingIntent(context) else openAppIntent(context, openSessionTab = true))
+            .setContentIntent(
+                if (isRinging) openAlertPendingIntent(context)
+                else openAppIntent(context, openSessionTab = true, openTasksTab = false, reqCode = 0)
+            )
+
+        if (isRunning && snapshot.activeTimerEndWallMs > System.currentTimeMillis()) {
+            builder
+                .setShowWhen(true)
+                .setWhen(snapshot.activeTimerEndWallMs)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+        } else if (isRinging && snapshot.ringingGraceEndWallMs > System.currentTimeMillis()) {
+            builder
+                .setShowWhen(true)
+                .setWhen(snapshot.ringingGraceEndWallMs)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+        } else {
+            builder
+                .setUsesChronometer(false)
+                .setShowWhen(false)
+        }
 
         if (isRinging) {
             if (entry?.canExtend == true) {
@@ -252,9 +303,85 @@ object NotificationHelper {
             .setContentText("$bookName • বাকি ${TimeUtils.formatClock(remainingMs)}। চালিয়ে যেতে ট্যাপ করুন।")
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(openAppIntent(context, openSessionTab = true))
+            .setContentIntent(openAppIntent(context, openSessionTab = true, openTasksTab = false, reqCode = 40))
             .build()
         runCatching { nm.notify(NOTIF_ID_RECOVERY, notification) }
+    }
+
+    fun updateTaskOngoingNotification(context: Context, snapshot: ActiveTaskSnapshot) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (!snapshot.isActiveOrPaused) {
+            nm.cancel(NOTIF_ID_TASK_ONGOING)
+            return
+        }
+        val title = if (snapshot.phase == TaskTimerPhase.PAUSED) {
+            "বিরতি: ${snapshot.taskName}"
+        } else {
+            "${snapshot.category.labelBn}: ${snapshot.taskName}"
+        }
+        val body = if (snapshot.category == SadhanaCategory.MANTRA) {
+            "${snapshot.completedMalas}/${snapshot.targetMalaCount} ${snapshot.malaType.labelBn} • ${snapshot.completedJapaCount} বার"
+        } else {
+            if (snapshot.phase == TaskTimerPhase.PAUSED) {
+                "বাকি ${TimeUtils.formatClock(snapshot.remainingMs)}"
+            } else {
+                "সাধনা চলছে..."
+            }
+        }
+        val builder = NotificationCompat.Builder(context, CHANNEL_TIMER)
+            .setSmallIcon(R.drawable.ic_notification_book)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openAppIntent(context, openSessionTab = false, openTasksTab = true, reqCode = 41))
+
+        if (snapshot.phase == TaskTimerPhase.RUNNING && snapshot.endWallMs > System.currentTimeMillis()) {
+            builder
+                .setShowWhen(true)
+                .setWhen(snapshot.endWallMs)
+                .setUsesChronometer(true)
+                .setChronometerCountDown(true)
+        } else {
+            builder.setUsesChronometer(false).setShowWhen(false)
+        }
+        runCatching { nm.notify(NOTIF_ID_TASK_ONGOING, builder.build()) }
+    }
+
+    fun showTaskCompleteNotification(context: Context, taskName: String, categoryLabel: String, japaSummary: String? = null) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val body = buildString {
+            append("$categoryLabel সম্পন্ন হয়েছে।")
+            if (!japaSummary.isNullOrBlank()) {
+                append(" ($japaSummary)")
+            }
+        }
+        val notification = NotificationCompat.Builder(context, CHANNEL_TASK_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification_book)
+            .setContentTitle("সাধনা সম্পন্ন: $taskName")
+            .setContentText(body)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openAppIntent(context, openSessionTab = false, openTasksTab = true, reqCode = 42))
+            .build()
+        runCatching { nm.notify(NOTIF_ID_TASK_COMPLETE, notification) }
+    }
+
+    fun showTaskReminderNotification(context: Context, taskId: Long, taskName: String, categoryLabel: String, detailText: String) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val notification = NotificationCompat.Builder(context, CHANNEL_TASK_REMINDER)
+            .setSmallIcon(R.drawable.ic_notification_book)
+            .setContentTitle("সাধনার সময়: $taskName")
+            .setContentText("$categoryLabel • $detailText")
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openAppIntent(context, openSessionTab = false, openTasksTab = true, reqCode = (taskId.toInt() and 0x7FFF) + 500))
+            .build()
+        runCatching { nm.notify(NOTIF_ID_REMINDER_BASE + (taskId.toInt() and 0x3FF), notification) }
     }
 
     fun cancelServiceNotifications(context: Context) {
@@ -262,6 +389,11 @@ object NotificationHelper {
         nm.cancel(NOTIF_ID_SERVICE)
         nm.cancel(NOTIF_ID_ALARM)
         nm.cancel(NOTIF_ID_RECOVERY)
+    }
+
+    fun cancelTaskNotifications(context: Context) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(NOTIF_ID_TASK_ONGOING)
     }
 
     fun notifyOngoingUpdate(context: Context, notification: Notification) {

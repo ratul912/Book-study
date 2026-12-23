@@ -1,0 +1,224 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Shared helpers ----
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat in ['MEDITATION', 'ASANA', 'PRANAYAMA', 'MANTRA', 'PUJA'];
+    }
+
+    function isValidMalaType(m) {
+      return m is int && (m == 108 || m == 1008);
+    }
+
+    function isValidThemeMode(t) {
+      return t is string && t in ['LIGHT', 'DARK', 'SYSTEM'];
+    }
+
+    function isValidFontScale(s) {
+      return s is string && s in ['SMALL', 'MEDIUM', 'LARGE'];
+    }
+
+    // ---- Validators ----
+    function isValidBook(data, userId) {
+      let keys = [
+        'userId', 'bookName', 'durationMinutes', 'author',
+        'totalPages', 'readPages', 'sortOrder',
+        'localCreatedAtMs', 'localUpdatedAtMs', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.userId == userId
+        && data.bookName is string && data.bookName.size() >= 1 && data.bookName.size() <= 150
+        && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 1440
+        && data.author is string && data.author.size() <= 150
+        && data.totalPages is int && data.totalPages >= 0 && data.totalPages <= 50000
+        && data.readPages is int && data.readPages >= 0 && data.readPages <= 50000
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.localCreatedAtMs is int && data.localCreatedAtMs >= 0
+        && data.localUpdatedAtMs is int && data.localUpdatedAtMs >= 0
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSession(data, userId) {
+      let keys = [
+        'userId', 'localDateKey', 'startedAtMs', 'endedAtMs',
+        'totalReadMs', 'completedCount', 'totalCount', 'items', 'createdAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.userId == userId
+        && data.localDateKey is string && data.localDateKey.size() == 10
+        && data.startedAtMs is int && data.startedAtMs >= 0
+        && data.endedAtMs is int && data.endedAtMs >= 0
+        && data.totalReadMs is int && data.totalReadMs >= 0
+        && data.completedCount is int && data.completedCount >= 0 && data.completedCount <= 1000
+        && data.totalCount is int && data.totalCount >= 0 && data.totalCount <= 1000
+        && data.items is list && data.items.size() <= 100
+        && data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidTask(data, userId) {
+      let keys = [
+        'userId', 'name', 'category', 'durationMinutes',
+        'timerEnabled', 'reminderEnabled', 'reminderHour', 'reminderMinute',
+        'mantraName', 'malaType', 'malaCount', 'sortOrder',
+        'localCreatedAtMs', 'localUpdatedAtMs', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.userId == userId
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 150
+        && isValidCategory(data.category)
+        && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 1440
+        && data.timerEnabled is bool
+        && data.reminderEnabled is bool
+        && data.reminderHour is int && data.reminderHour >= 0 && data.reminderHour <= 23
+        && data.reminderMinute is int && data.reminderMinute >= 0 && data.reminderMinute <= 59
+        && data.mantraName is string && data.mantraName.size() <= 150
+        && isValidMalaType(data.malaType)
+        && data.malaCount is int && data.malaCount >= 1 && data.malaCount <= 10000
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.localCreatedAtMs is int && data.localCreatedAtMs >= 0
+        && data.localUpdatedAtMs is int && data.localUpdatedAtMs >= 0
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTaskCompletion(data, userId) {
+      let keys = [
+        'userId', 'taskName', 'category', 'localDateKey',
+        'completedAtMs', 'durationMs', 'japaCount', 'malaType', 'malaCount', 'createdAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.userId == userId
+        && data.taskName is string && data.taskName.size() >= 1 && data.taskName.size() <= 150
+        && isValidCategory(data.category)
+        && data.localDateKey is string && data.localDateKey.size() == 10
+        && data.completedAtMs is int && data.completedAtMs >= 0
+        && data.durationMs is int && data.durationMs >= 0
+        && data.japaCount is int && data.japaCount >= 0
+        && isValidMalaType(data.malaType)
+        && data.malaCount is int && data.malaCount >= 0 && data.malaCount <= 10000
+        && data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPreferences(data, userId) {
+      let keys = [
+        'userId', 'alarmSoundEnabled', 'alarmToneTitle', 'vibrationEnabled',
+        'autoAdvanceEnabled', 'autoAdvanceSeconds', 'themeMode', 'fontScale',
+        'taskRemindersEnabled', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.userId == userId
+        && data.alarmSoundEnabled is bool
+        && data.alarmToneTitle is string && data.alarmToneTitle.size() <= 120
+        && data.vibrationEnabled is bool
+        && data.autoAdvanceEnabled is bool
+        && data.autoAdvanceSeconds is int && data.autoAdvanceSeconds >= 5 && data.autoAdvanceSeconds <= 300
+        && isValidThemeMode(data.themeMode)
+        && isValidFontScale(data.fontScale)
+        && data.taskRemindersEnabled is bool
+        && data.createdAt is timestamp && data.createdAt <= request.time
+        && data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // ---- Per-user private collections ----
+    match /users/{userId}/books/{bookId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(bookId) && isValidBook(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(bookId) && isValidBook(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().localCreatedAtMs == existing().localCreatedAtMs
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'bookName', 'durationMinutes', 'author', 'totalPages', 'readPages',
+          'sortOrder', 'localUpdatedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(bookId);
+    }
+
+    match /users/{userId}/sessions/{sessionId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(sessionId) && isValidSession(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(sessionId) && isValidSession(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().startedAtMs == existing().startedAtMs
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'localDateKey', 'endedAtMs', 'totalReadMs', 'completedCount', 'totalCount', 'items'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(sessionId);
+    }
+
+    match /users/{userId}/tasks/{taskId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(taskId) && isValidTask(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(taskId) && isValidTask(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().localCreatedAtMs == existing().localCreatedAtMs
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'category', 'durationMinutes', 'timerEnabled', 'reminderEnabled',
+          'reminderHour', 'reminderMinute', 'mantraName', 'malaType', 'malaCount',
+          'sortOrder', 'localUpdatedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(taskId);
+    }
+
+    match /users/{userId}/taskCompletions/{completionId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidId(completionId) && isValidTaskCompletion(incoming(), userId);
+      allow update: if isOwner(userId) && isValidId(completionId) && isValidTaskCompletion(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().completedAtMs == existing().completedAtMs
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'taskName', 'category', 'localDateKey', 'durationMs', 'japaCount', 'malaType', 'malaCount'
+        ]);
+      allow delete: if isOwner(userId) && isValidId(completionId);
+    }
+
+    match /users/{userId}/preferences/{prefId} {
+      allow get, list: if isOwner(userId);
+      allow create: if isOwner(userId) && prefId == 'app' && isValidPreferences(incoming(), userId);
+      allow update: if isOwner(userId) && prefId == 'app' && isValidPreferences(incoming(), userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'alarmSoundEnabled', 'alarmToneTitle', 'vibrationEnabled',
+          'autoAdvanceEnabled', 'autoAdvanceSeconds', 'themeMode', 'fontScale',
+          'taskRemindersEnabled', 'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) && prefId == 'app';
+    }
+  }
+}

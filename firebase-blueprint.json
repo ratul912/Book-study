@@ -1,0 +1,188 @@
+{
+  "entities": {
+    "CloudBookTimer": {
+      "title": "CloudBookTimer",
+      "description": "Synced book reading timer entry owned by a single user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the owner" },
+        "bookName": { "type": "string", "description": "Title of the book" },
+        "durationMinutes": { "type": "integer", "description": "Planned reading duration in minutes" },
+        "author": { "type": "string", "description": "Optional author name" },
+        "totalPages": { "type": "integer", "description": "Total pages in the book (0 if unset)" },
+        "readPages": { "type": "integer", "description": "Pages read so far" },
+        "sortOrder": { "type": "integer", "description": "Ordering position in the session queue" },
+        "localCreatedAtMs": { "type": "integer", "description": "Original device creation timestamp in ms" },
+        "localUpdatedAtMs": { "type": "integer", "description": "Last modification timestamp in ms" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server creation timestamp" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server update timestamp" }
+      },
+      "required": [
+        "userId",
+        "bookName",
+        "durationMinutes",
+        "author",
+        "totalPages",
+        "readPages",
+        "sortOrder",
+        "localCreatedAtMs",
+        "localUpdatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudReadingSession": {
+      "title": "CloudReadingSession",
+      "description": "Completed reading session history record owned by a single user",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "localDateKey": { "type": "string", "description": "Local YYYY-MM-DD date key" },
+        "startedAtMs": { "type": "integer" },
+        "endedAtMs": { "type": "integer" },
+        "totalReadMs": { "type": "integer" },
+        "completedCount": { "type": "integer" },
+        "totalCount": { "type": "integer" },
+        "items": { "type": "array", "description": "Per-book session item summaries" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "localDateKey",
+        "startedAtMs",
+        "endedAtMs",
+        "totalReadMs",
+        "completedCount",
+        "totalCount",
+        "items",
+        "createdAt"
+      ]
+    },
+    "CloudSadhanaTask": {
+      "title": "CloudSadhanaTask",
+      "description": "Daily Sadhana practice task (Meditation, Asana, Pranayama, Mantra, Puja)",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string", "enum": ["MEDITATION", "ASANA", "PRANAYAMA", "MANTRA", "PUJA"] },
+        "durationMinutes": { "type": "integer" },
+        "timerEnabled": { "type": "boolean" },
+        "reminderEnabled": { "type": "boolean" },
+        "reminderHour": { "type": "integer" },
+        "reminderMinute": { "type": "integer" },
+        "mantraName": { "type": "string" },
+        "malaType": { "type": "integer", "enum": [108, 1008] },
+        "malaCount": { "type": "integer" },
+        "sortOrder": { "type": "integer" },
+        "localCreatedAtMs": { "type": "integer" },
+        "localUpdatedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "category",
+        "durationMinutes",
+        "timerEnabled",
+        "reminderEnabled",
+        "reminderHour",
+        "reminderMinute",
+        "mantraName",
+        "malaType",
+        "malaCount",
+        "sortOrder",
+        "localCreatedAtMs",
+        "localUpdatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudTaskCompletion": {
+      "title": "CloudTaskCompletion",
+      "description": "Completed Sadhana task log entry",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "taskName": { "type": "string" },
+        "category": { "type": "string", "enum": ["MEDITATION", "ASANA", "PRANAYAMA", "MANTRA", "PUJA"] },
+        "localDateKey": { "type": "string" },
+        "completedAtMs": { "type": "integer" },
+        "durationMs": { "type": "integer" },
+        "japaCount": { "type": "integer" },
+        "malaType": { "type": "integer", "enum": [108, 1008] },
+        "malaCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "taskName",
+        "category",
+        "localDateKey",
+        "completedAtMs",
+        "durationMs",
+        "japaCount",
+        "malaType",
+        "malaCount",
+        "createdAt"
+      ]
+    },
+    "CloudAppPreferences": {
+      "title": "CloudAppPreferences",
+      "description": "Per-user synced app preferences",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "alarmSoundEnabled": { "type": "boolean" },
+        "alarmToneTitle": { "type": "string" },
+        "vibrationEnabled": { "type": "boolean" },
+        "autoAdvanceEnabled": { "type": "boolean" },
+        "autoAdvanceSeconds": { "type": "integer" },
+        "themeMode": { "type": "string", "enum": ["LIGHT", "DARK", "SYSTEM"] },
+        "fontScale": { "type": "string", "enum": ["SMALL", "MEDIUM", "LARGE"] },
+        "taskRemindersEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "alarmSoundEnabled",
+        "alarmToneTitle",
+        "vibrationEnabled",
+        "autoAdvanceEnabled",
+        "autoAdvanceSeconds",
+        "themeMode",
+        "fontScale",
+        "taskRemindersEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "auth": {
+    "providers": ["google.com"]
+  },
+  "firestore": {
+    "/users/{userId}/books/{bookId}": {
+      "schema": { "$ref": "#/entities/CloudBookTimer" },
+      "description": "Private synced book reading timers for a user"
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/CloudReadingSession" },
+      "description": "Private synced reading session history for a user"
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/CloudSadhanaTask" },
+      "description": "Private synced daily Sadhana tasks for a user"
+    },
+    "/users/{userId}/taskCompletions/{completionId}": {
+      "schema": { "$ref": "#/entities/CloudTaskCompletion" },
+      "description": "Private synced Sadhana task completion logs for a user"
+    },
+    "/users/{userId}/preferences/{prefId}": {
+      "schema": { "$ref": "#/entities/CloudAppPreferences" },
+      "description": "Private synced app preferences (prefId == 'app')"
+    }
+  }
+}

@@ -11,49 +11,37 @@ A complete, offline-first Android reading timer and stopwatch application built 
 
 ## Key Features
 
-1. **System + 3-Second Custom Splash Screen**
-   - Displays the Android system splash screen followed by a calm 3-second custom splash screen in vertical order:
-     1. `ॐ`
-     2. `জয়গুরু`
-     3. Open book & clock artwork
-     4. `বুক সময়`
-   - Soft fade-in and subtle scale choreography with zero flashing or sound.
-   - Plays only on a cold process launch (never when returning from background or rotating).
-   - Auto-advances to Home after 3 seconds.
+1. **5-Tab Book Reading & Daily Sadhana Experience**
+   - Bottom navigation order: **হোম → বই → টাস্ক → ইতিহাস → সেটিংস** (adaptive `NavigationRail` on tablets/foldables).
+   - Warm cream background, saffron/orange primary, soft teal secondary, with **Light (default) / Dark / System** themes and font size scaling (`ছোট` / `মাঝারি` / `বড়`).
+   - Preserves all sequential book-reading features (unlimited book timers, author & page progress, stopwatch, no skip button, 1–3s short tone, 60s lock-screen alert with `+2`, `+5`, `+10` min extensions up to 2× per timer/session, stop confirmation, and session summary).
+   - Adds **Sadhana Tasks** across 5 categories: **ধ্যান**, **আসন**, **প্রাণায়াম**, **মন্ত্র**, and **পূজা**, each supporting timer mode and optional daily reminder notifications.
+   - **Mantra Mala Counter:** Choose **`ছোটো মালা` (`108 বার = 1 ছোটো মালা`)** or **`বড় মালা` (`1008 বার = 1 বড় মালা`)** with custom mala count and live math preview (e.g., `108 × 3 = 324 বার`, `1008 × 3 = 3024 বার`).
 
-2. **Unlimited Sequential Book Timers**
-   - Add, edit, rename, delete, and reorder (`↑`/`↓`) unlimited timers.
-   - Form validation rejects blank book names and zero/invalid durations.
-   - List editing is safely locked while a reading session is running, paused, or ringing.
+2. **Google Sign-In & Firestore Cloud Sync**
+   - Sign in with Google via Jetpack Credential Manager (`GetSignInWithGoogleOption`).
+   - Two-way sync between local **Room** database and per-user **Cloud Firestore** collections (`users/{uid}/books`, `sessions`, `tasks`, `taskCompletions`, `preferences`) so data stays fast offline and restores seamlessly on any device.
 
-3. **Sequential Session, Stopwatch & 60-Second Lock-Screen Alert**
-   - Overall session stopwatch starts, pauses, and resumes in sync with the active session.
-   - No manual "Skip / পরেরটি" button during an active session — timers run cleanly in sequence.
-   - When a timer completes (even if the phone is locked via the power button):
-     - Plays a single **short notification tone** (default `TYPE_NOTIFICATION`, auto-capped at ~2.5s) with one brief vibration pulse.
-     - Lights up the screen and displays a dedicated **60-second lock-screen popup** (`TimerAlertActivity` via `USE_FULL_SCREEN_INTENT` + `setShowWhenLocked` + `setTurnScreenOn`).
-     - Shows **+2 মিনিট**, **+5 মিনিট**, and **+10 মিনিট** extension buttons (max **2 extensions per timer per session**, reset to `0` at the start of every new session) plus a tone-stop button when ringing.
-     - **Auto-advance behavior:** If the user does not add time within **60 seconds** (configurable in Settings: `10s`, `30s`, `60s`, `90s`, `120s`), a backup `AlarmManager` trigger closes the popup and automatically starts the next timer. After 2 extensions are exhausted, finishing the timer completes it and auto-starts the next timer automatically.
-   - Stop button displays a confirmation dialog and saves your reading time before closing the session.
-   - Completing all timers stops any tone and presents a full session summary.
+3. **Screen-Off Accurate Countdown (`AlarmClock` Mode)**
+   - Both book sessions and Sadhana task timers use `AlarmManager.setAlarmClock` backed by authoritative wall-clock timestamps, Room persistence, and SystemUI native countdown chronometer notifications (`setUsesChronometer(true)`, `setChronometerCountDown(true)`), keeping countdowns accurate even while the screen is off or locked.
+   - Instant `syncNow()` runs on `ON_RESUME` so displayed digits snap immediately to the true remaining time when unlocking the phone.
 
-4. **Local History & Daily Totals**
-   - Stores every session's start time, end time, total reading time, and per-book extension counts in Room.
-   - Groups reading totals by the device's **local calendar date** (`yyyy-MM-dd`).
+4. **Calendar History & Sadhana Summary**
+   - Monthly interactive calendar grid with active-day dots and date filtering.
+   - Summary cards for **পাঠ সেশন**, **টাস্ক সম্পন্ন**, and **মন্ত্র জপ** (`ছোটো মালা` / `বড় মালা` breakdown), alongside full reading session logs and completed Sadhana tasks.
 
-5. **Settings & Permissions**
-   - Alarm sound toggle, system ringtone/alarm picker, vibration toggle.
-   - Auto-advance toggle and grace/tone duration chips (`5s` default).
-   - Live status and plain Bengali explanations for `POST_NOTIFICATIONS` (Android 13+) and `SCHEDULE_EXACT_ALARM` (Android 12+).
+5. **Settings & Reliability**
+   - Google account card with sync status, **এখনই সিঙ্ক করুন**, and **সাইন আউট**.
+   - Theme mode, font size, daily task reminders, alarm sound/tone/vibration, 60s lock-screen popup window, permissions status, and direct **Joyguru Book Time** battery optimization Allow dialog + App Info shortcut.
 
 ---
 
 ## Background, Screen-Off & Reboot Limitations
 
-- **Background / Screen-off:** Runs via `TimerForegroundService` (`foregroundServiceType="specialUse"`), monotonic `SystemClock.elapsedRealtime()` calculations, and dual `AlarmManager` wakeups (one for timer end, one backup for the 10-second grace window end) using `setExactAndAllowWhileIdle` when permitted.
-- **Lock-Screen Popup (Android 14+):** On Android 14 (API 34) and newer, users may need to enable **Full-screen notifications** (`USE_FULL_SCREEN_INTENT`) for the app in system settings. A live status indicator and direct settings link are included inside **সেটিংস → লক-স্ক্রিন পপআপ অনুমতি**.
-- **Device Reboot / Process Kill:** Active session state is persisted continuously in Room (`active_session_state`). After a reboot, `BootReceiver` (`BOOT_COMPLETED`) restores the saved session state in paused mode and posts a high-priority recovery notification so tapping it resumes cleanly. Due to Android 12+/14+ background foreground-service start restrictions, apps generally cannot launch audio/foreground services automatically from `BOOT_COMPLETED` without user interaction.
-- **Battery Optimization:** Uses `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` to open the direct Allow dialog for **Joyguru Book Time**, plus a direct **অ্যাপ তথ্য** (`ACTION_APPLICATION_DETAILS_SETTINGS`) shortcut inside **সেটিংস** so OEM phones (Xiaomi, Oppo, Vivo, Samsung, OnePlus) can easily set Battery → Unrestricted.
+- **Background / Screen-off:** Runs via `TimerForegroundService` (`foregroundServiceType="specialUse"`), `AlarmManager.setAlarmClock` wall-clock wakeups, and SystemUI native countdown chronometers so timers never stall when the screen locks.
+- **Lock-Screen Popup (Android 14+):** On Android 14 (API 34) and newer, enable **Full-screen notifications** (`USE_FULL_SCREEN_INTENT`) inside **সেটিংস → লক-স্ক্রিন পপআপ অনুমতি**.
+- **Device Reboot / Process Kill:** Active book session and task states persist in Room. After reboot, `BootReceiver` restores saved state safely and reschedules daily task reminders.
+- **Battery Optimization:** Uses `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` to open the direct Allow dialog for **Joyguru Book Time**, plus **অ্যাপ তথ্য** (`ACTION_APPLICATION_DETAILS_SETTINGS`) for OEM devices.
 
 ---
 
@@ -97,6 +85,8 @@ If you want to drop in your exact original PNG/JPG file directly in Android Stud
    - Scroll down to **Artifacts**.
    - Click **`joyguru-book-time-debug-apk`** to download the zip containing `app-debug.apk`.
    - Extract and install on your Android 11+ phone (enable *Install unknown apps* if prompted).
+5. **For Google Sign-In to work in GitHub-built Debug APKs:**
+   - Copy the contents of your local `debug.keystore.base64` file into **GitHub Repository → Settings → Secrets and variables → Actions → `DEBUG_KEYSTORE_BASE64`**. The workflow automatically restores it so the APK SHA-1 matches Firebase.
 
 ### Optional: Release Signing with GitHub Secrets
 
